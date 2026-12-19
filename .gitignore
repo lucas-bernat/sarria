@@ -1,0 +1,11 @@
+/Referencias/
+/.worktrees/
+/.build/
+/work/
+/local/
+__pycache__/
+.DS_Store
+*.blend[0-9]*
+*.blend@
+*.log
+*.pyc
