@@ -26,6 +26,19 @@ from mathutils import Vector
 
 EDGE = 54.8
 BAY = EDGE * 2 / 9
+# A genuine opening in the model, placed at the second aisle from Gol Nord.
+# This is an architectural reconstruction of a possible route, not a surveyed
+# entrance or a claim that this staircase had precisely this alignment.
+ENTRY_X = -EDGE + 2*BAY
+ENTRY_BOW = 1.2 * (1 - (ENTRY_X/EDGE)**2)
+ENTRY_FIRST = 54.987
+ENTRY_GROUND = -.12
+ENTRY_LANDING = .65 + 9*.246 + .20
+ENTRY_STEPS = 18
+ENTRY_TREAD = .333
+ENTRY_RISE = (ENTRY_LANDING - ENTRY_GROUND)/ENTRY_STEPS
+ENTRY_END = ENTRY_FIRST - (ENTRY_STEPS-1)*ENTRY_TREAD
+
 _M = {}
 
 
@@ -348,12 +361,13 @@ def _portals(g,rows,gaps,tag,upper):
         d2=rows[hi-1][1]
         z=0 if tunnel else rows[lo-1][2]
         z2=rows[hi][2]
+        live = not upper and g.side==1 and abs(x-ENTRY_X)<.01
         if tunnel:
             # Rectilinear mouth emerging between the white pitch-side blocks.
             g.box('Solera',a,b,d1,d2+3.8,-.08,.006)
             g.box('Vano',a,b,d2+3.73,d2+3.85,0,z2+.62)
             g.box('Interior',a,b,d2,d2+3.8,2.48,2.60)
-        else:
+        elif not live:
             _strip(g,a,b,d1,d2+1.6,z,z-.42,.21,'Solera')
             g.box('Interior',a,b,d2+1.56,d2+1.76,z-.45,z2-.18)
         for edge in (a,b):
@@ -559,7 +573,8 @@ def _supports(g,rows,upper,east,tag):
                 g.box('Pórticos',offset_x-width,offset_x+width,46.00,46.43,-.09,2.65)
     if not upper:
         end=rows[-1][1]
-        for a,b in ((-EDGE,-2.20),(2.2,EDGE)) if east else ((-EDGE,EDGE),):
+        cuts=[(-2.2,2.2),(ENTRY_X-1.16,ENTRY_X+1.16)] if east else []
+        for a,b in _omit(-EDGE,EDGE,cuts):
             g.box('Interior',a,b,end+.20,end+.42,-.15,rows[-1][2]+.35)
             g.box('Pórticos',a,b,end-.14,end+.36,rows[-1][2]-.57,rows[-1][2]+.10)
         for s in (-1,1):
@@ -575,17 +590,37 @@ def _facade(g,rows,east):
     n=15 if east else 16
     width=(2*EDGE-.48)/n
     for ht in (3.44,7.06,10.86):
-        g.box('Cemento',-EDGE,EDGE,52.12,d+.25,ht-.24,ht)
+        if east and ht==3.44:
+            for a,b in _omit(-EDGE,EDGE,[(ENTRY_X-1.16,ENTRY_X+1.16)]):
+                g.box('Cemento',a,b,52.12,d+.25,ht-.24,ht)
+            g.box('Cemento',ENTRY_X-1.16,ENTRY_X+1.16,55.62,d+.25,ht-.24,ht)
+        else:
+            g.box('Cemento',-EDGE,EDGE,52.12,d+.25,ht-.24,ht)
         g.box('Canto',-EDGE,EDGE,d-.2,d+.40,ht-.31,ht+.05)
         g.box('Pórticos',-EDGE,EDGE,d-.18,d+.25,ht,ht+.76)
         _rail(g,-EDGE,EDGE,d+.03,ht+.76,.33,'Hierro')
     for low,base in [(0,3.44),(3.44,7.06),(7.06,10.86)]:
-        g.box('Viga',-EDGE,EDGE,53.05,53.25,low,base)
+        cuts=[(ENTRY_X-1.16,ENTRY_X+1.16)] if east and low<7 else []
+        for a,b in _omit(-EDGE,EDGE,cuts):
+            g.box('Viga',a,b,53.05,53.25,low,base)
     for i in range(n):
         a=-EDGE+.24+i*width+.20
         b=a+width-.4
         x=(a+b)/2
-        if i%3==0 or i%3==2:
+        if east and i==3:
+            # Chamfered pedestrian gate. Only the two leaves beside it close.
+            for lo,hi in ((a,ENTRY_X-1.1),(ENTRY_X+1.10,b)):
+                g.box('Portón',lo,hi,d-.06,d+.13,-.14,2.99)
+                n=max(2,round((hi-lo)/.17))
+                for j in range(n+1):
+                    xx=lo+(hi-lo)*j/n
+                    g.box('Hierro',xx-.017,xx+.017,d+.128,d+.18,-.12,3.)
+                for z in (.16,1.35,2.74):
+                    g.box('Acero',lo,hi,d+.17,d+.212,z,z+.052)
+            g.box('Hierro',a,b,d-.08,d+.15,2.70,3.14)
+            g.box('Azul',ENTRY_X-1.85,ENTRY_X+1.85,d+.42,d+.52,3.045,3.794)
+            g.label('PREFERÈNCIA','Marfil',ENTRY_X,d+.535,3.43,3.13,.45,True)
+        elif i%3==0 or i%3==2:
             g.box('Vano',a,b,d-.08,d+.01,-.06,3.12)
             g.box('Portón',a+.1,b-.1,d+.015,d+.14,.035,2.88)
             for k in range(23):
@@ -746,4 +781,151 @@ def build():
                 _facade(g,rows,east)
                 if east:
                     _roof(g)
+                    _entrance(group)
     return stands
+
+
+def _entry_lamp(g, center, z, energy):
+    """Period fluorescent tube guarded by a folded metal trough."""
+    x=ENTRY_X
+    g.box('Hierro',x-.69,x+.69,center-.13,center+.13,z-.036,z+.092)
+    g.box('Canto',x-.655,x+.655,center-.115,center+.115,z-.057,z-.029)
+    for dy in (-.06,.06):
+        g.rod('Tubo', (x-.597,center+dy,z-.088),(x+.597,center+dy,z-.088),.029,10)
+        for sign in (-1,1):
+            u=x+.601*sign
+            g.box('Enfoscado',u-.028,u+.028,center+dy-.04,center+dy+.04,z-.126,z-.043)
+    data=bpy.data.lights.new('Luz de acceso · fluorescente',type='AREA')
+    data.shape='RECTANGLE'
+    data.size=1.11
+    data.size_y=.132
+    data.color=(1,.879,.735)
+    data.energy=energy
+    lamp=bpy.data.objects.new('Fluorescente · Preferencia',data)
+    g.group.objects.link(lamp)
+    lamp.location=(x,center,z-.138)
+
+
+def _entrance(group):
+    """Continuous pedestrian cut from the eastern apron, through bay 3."""
+    _surface('Pintura de zócalo','375677',.54,weather=.29)
+    _surface('Revoco de paso','D3CDB9',.84,weather=.46)
+    _surface('Tubo','FFF2DC',.26,glow=3.4)
+    _surface('Borde de escalón','C9B367',.69,weather=.43)
+    _surface('Terrazo','98978D',.8,weather=.46)
+    g=Geo(group,1,0)
+    x=ENTRY_X
+    start=ENTRY_FIRST
+    end=ENTRY_END
+    h0,h1=ENTRY_GROUND,ENTRY_LANDING
+    ds=ENTRY_TREAD
+    dh=ENTRY_RISE
+    front=45.7+ENTRY_BOW
+    hood=50.26+ENTRY_BOW
+    # The footway is 5 cm above the surrounding asphalt and is partly covered.
+    g.box('Junta',x-2.24,x+5.02,59.0,66.34,-.22,h0-.018)
+    for ix in range(6):
+        x0=x-2.23+1.206*ix
+        for iy in range(8):
+            y=59.005+iy*.916
+            g.box('Solera' if (ix*3+iy)%11==2 else 'Cemento',
+                  x0,x0+1.197,y,y+.907,h0-.04,h0)
+    g.box('Terrazo', x-1.10,x+1.10,start,59.006,h0-.144,h0)
+    g.box('Hierro',x-1.10,x+1.10,59.22,59.34,h0,h0+.003)
+    for i in range(44):
+        xx=x-1.1+i*.05
+        g.box('Acero',xx,xx+.022,59.22,59.34,h0+.003,h0+.009)
+    # Eighteen real steps, not the inclined plane used to smooth the camera.
+    for i in range(ENTRY_STEPS):
+        y=start-i*ds
+        z=h0+(i+1)*dh
+        g.box('Terrazo',x-.964,x+.964,y-ds,y,z-dh-.225,z)
+        g.box('Canto',x-.961,x+.961,y-.049,y+.013,z-.041,z+.002)
+        g.box('Junta',x-.911,x+.911,y-.089,y-.072,z,z+.0018)
+        if i in (0,ENTRY_STEPS-1):
+            g.box('Borde de escalón',x-.914,x+.914,y-.055,y-.009,z+.002,z+.004)
+    # Short landing ties into the bowed transversal passage, with a tiny overlap.
+    g.box('Terrazo',x-.96,x+.96,front-.052,end-ds+.007,h1-.26,h1-.001)
+    for j in range(4):
+        y=front+.46+j*.585
+        g.box('Solera',x-.87,x+.87,y,y+.008,h1-.001,h1+.0004)
+    g.flush('Este · Umbral y 18 peldaños del acceso')
+
+    # A coffered passage between the bearing frames. Painted waist-height
+    # dado, exposed pipes, open gate leaves, tubular handles and a landing.
+    for sign in (-1,1):
+        u=x+sign*.96
+        g.box('Revoco de paso',u-.082,u+.082,start-.13,58.94,h0-.16,3.22)
+        g.prism('Revoco de paso',u-.086,u+.086,[(front,h1-.28),(end-.34,h1-.32),
+            (start,h0-.39),(start,3.18),(hood,5.029),(hood,5.36),(front,h1+.23)])
+        run=[(58.95,h0),(start+.16,h0),(end-.17,h1),(front+.02,h1)]
+        for (d2,z2),(d1,z1) in zip(run,run[1:]):
+            v=x+sign*.873
+            _strip(g,v-.014,v+.014,d1,d2,z1+.873,z2+.873,1.18,'Pintura de zócalo')
+            _strip(g,v-.016,v+.016,d1,d2,z1+.958,z2+.958,.034,'Pintura de zócalo')
+            _strip(g,v-.018,v+.018,d1,d2,z1+.11,z2+.11,.37,'Junta')
+            px=x+sign*.751
+            g.rod('Pasamanos',(px,d1,z1+.90),(px,d2,z2+.90),.034,12)
+            for j in range(ceil((d2-d1)/1.28)):
+                d=d1+.185+j*1.28
+                z=z1+(z2-z1)*(d-d1)/(d2-d1)+.90
+                g.rod('Acero',(px,d,z-.09),(px,d,z),.018)
+                g.rod('Acero',(px,d,z-.09),(v,d,z-.09),.018)
+                g.rod('Acero',(v-sign*.025,d,z-.09),(v,d,z-.09),.051,10)
+        # Full-height painted steel gate posts with old-style hinges.
+        u=x+sign*1.02
+        g.box('Hierro',u-.068,u+.068,58.72,59.10,h0,2.955)
+        g.box('Portón',u-.060,u+.060,59.102,59.125,h0+.05,2.72)
+        for z in (.19,1.29,2.48):
+            g.rod('Acero',(u,59.143,z-.087),(u,59.143,z+.087),.038,8)
+    # Opening below the tier must clear the stair nosings and the railings.
+    g.box('Cemento',x-1.15,x+1.15,55.27,59.01,2.73,2.98)
+    _strip(g,x-1.10,x+1.10,hood+.03,55.28,4.555,2.73,.17,'Cemento')
+    for offset in (-.805,.759):
+        g.rod('Acero',(x+offset,hood+.09,4.29),(x+offset,55.39,2.493),.036,8)
+        g.rod('Acero',(x+offset,55.39,2.493),(x+offset,58.89,2.493),.036,8)
+        for yy in (57.23,55.45,54.08,52.36):
+            zz=2.493+max(0,55.39-yy)*.426
+            g.rod('Hierro',(x+offset,yy,zz-.048),(x+offset,yy,zz+.145),.029,6)
+    _entry_lamp(g,57.26,2.646,42)
+    _entry_lamp(g,54.65,2.721,43)
+    _entry_lamp(g,52.02,3.87,52)
+    g.flush('Este · Pasillo, zócalo, pasamanos y luminarias')
+
+
+def _smooth(a,b,y):
+    t=min(1,max(0,(y-a)/(b-a)))
+    return t*t*(3-2*t)
+
+
+def route_points():
+    """Return (camera position, look-at point) pairs from street to pitch.
+
+    The 90 spans cover 26.7 m in plan. Heights follow a smoothed envelope at
+    eye level 1.63 m above each tread, including the descent to the front.
+    There is no timing or head bob here. Use these pairs to animate a camera.
+    """
+    points=[]
+    y_front=44.50+ENTRY_BOW
+    for i in range(91):
+        y=65.90-26.70*i/90
+        x=ENTRY_X+.60*_smooth(60.0,65.90,y)
+        if y>ENTRY_FIRST+.5*ENTRY_TREAD:
+            foot=ENTRY_GROUND
+        elif y>ENTRY_END-.5*ENTRY_TREAD:
+            foot=ENTRY_GROUND+(ENTRY_FIRST+.5*ENTRY_TREAD-y)*ENTRY_RISE/ENTRY_TREAD
+        elif y>y_front+.15:
+            foot=ENTRY_LANDING
+        elif y>y_front-.15:
+            foot=ENTRY_LANDING-.20*_smooth(y_front+.15,y_front-.15,y)
+        else:
+            foot=ENTRY_LANDING-.20-.246*max(0,(y_front-.488-y)/.70)
+        z=foot+1.63
+        # Keep enough upper wall in shot to see the painted entrance sign.
+        pitch=.167*_smooth(59.6,65.3,y)
+        pitch+=.265*_smooth(59.6,55.5,y)*(1-_smooth(53.6,49.55,y))
+        pitch-=.08*_smooth(50.1,46.5,y)*(1-_smooth(44.9,40.0,y))
+        pitch+=.042*_smooth(42.4,39.25,y)
+        yaw=-.131*_smooth(59.8,65.9,y)+.49*_smooth(50.1,42.8,y)+.11*_smooth(42.1,39.2,y)
+        points.append(((x,y,z),(x+8*sin(yaw),y-8*cos(yaw),z+8*pitch)))
+    return points
