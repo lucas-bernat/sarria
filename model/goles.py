@@ -97,6 +97,7 @@ class _Batch:
         self.f = []
         self.m = []
         self.channels = {}
+        self.smooth_ids = []
 
     def part(self, mat, points, faces):
         i = len(self.v)
@@ -125,7 +126,38 @@ class _Batch:
         ring = [cos(2*pi*i/n)*u + sin(2*pi*i/n)*v for i in range(n)]
         faces = [tuple(reversed(range(n))), tuple(range(n, 2*n))]
         faces.extend((i, (i+1)%n, (i+1)%n+n, i+n) for i in range(n))
+        if n>5:
+            self.smooth_ids.extend(range(len(self.f)+2, len(self.f)+n+2))
         self.part(mat, [p0+q*r for q in ring]+[p1+q*(r if r_end is None else r_end) for q in ring], faces)
+
+    def bent_rail(self, mat, a, b, height=.89, r=.034):
+        # Pipe bent around a 105 mm former, fixed by two short foot plates.
+        u=(b-a).normalized()
+        k=.105
+        centreline=[a]
+        for t in _range(0,1,6):
+            centreline.append(a+UP*(height-k*(1-t)**2)+u*(k*t*t))
+        for t in _range(0,1,6):
+            centreline.append(b+UP*(height-k*t*t)-u*(k*(1-t)**2))
+        centreline.append(b)
+        lateral=u.cross(UP).normalized()
+        n=10
+        rings=[]
+        for i,point in enumerate(centreline):
+            direction=(centreline[min(i+1,len(centreline)-1)]-centreline[max(0,i-1)]).normalized()
+            dv=direction.cross(lateral)
+            rings.extend(point+r*(lateral*cos(j*2*pi/n)+dv*sin(j*2*pi/n)) for j in range(n))
+        quads=[]
+        for i in range(len(centreline)-1):
+            for j in range(n):
+                k=i*n+j
+                m=i*n+(j+1)%n
+                quads.append((k,m,m+n,k+n))
+        self.smooth_ids.extend(range(len(self.f),len(self.f)+len(quads)))
+        self.part(mat,rings,quads)
+        for p in (a,b):
+            self.rod('beam',p-UP*.013,p+UP*.018,.068,10)
+            self.rod('steel',p+UP*.009,p+UP*.062,.045,10)
 
     def girder(self, mat, p, q, w, h):
         along = (q-p).normalized()
@@ -140,6 +172,11 @@ class _Batch:
         for key in self.channels:
             data.materials.append(mats[key])
         data.polygons.foreach_set('material_index', self.m)
+        if self.smooth_ids:
+            smooth = [False]*len(self.f)
+            for i in self.smooth_ids:
+                smooth[i] = True
+            data.polygons.foreach_set('use_smooth', smooth)
         data.update()
         ob = bpy.data.objects.new(name, data)
         collection.objects.link(ob)
@@ -267,7 +304,7 @@ class _End:
         for j, (a,b) in enumerate(zip(self.breaks, self.breaks[1:])):
             q=(a+b)*.5
             path=any(abs(q-c)<.44 for c in self.a)
-            self.patch(steps,'slab',a,b,0,.21,.65,.65,.78)
+            self.patch(steps,'slab',a,b,.002,.21,.6,.6,.73)
             for i in range(self.n):
                 if any(lo<=i<hi and abs(q-center)<.83 for lo,hi,center in self.portals):
                     continue
@@ -286,7 +323,7 @@ class _End:
                     self.patch(details,'stain',a,b,d0-.003,d0+.009,z-.032,z-.032,.025)
             if self.south and -10.5<q<4.5:
                 self.patch(steps,'slab',a,b,self.depth-.32,self.depth,self.top+.03,self.top+.03,self.top-self.z(33)+.17)
-            self.patch(steps, 'slab',a,b,self.depth-.2,self.depth,self.top+.49,self.top+.49,.56)
+            self.patch(steps, 'slab',a,b,self.depth-.2,self.depth-.001,self.top+.49,self.top+.49,.56)
             self.patch(steps, 'lip',a,b,self.depth-.245,self.depth+.05,self.top+.53,self.top+.53,.07)
         # Radial tubular handrails interrupt the banks but leave the aisles open.
         for q in self.a:
@@ -298,9 +335,7 @@ class _End:
                 a=self.p(left,self.d(idx)+.13,self.z(idx))
                 b=self.p(left,self.d(end)+.13,self.z(end))
                 rail=self.parts['Pasamanos de escalera']
-                rail.rod('paint',a,a+UP*.89,.029)
-                rail.rod('paint',b,b+UP*.89,.029)
-                rail.rod('paint',a+UP*.89,b+UP*.89,.035)
+                rail.bent_rail('paint',a,b)
         self.rail(-37.5,37.5,.07,.65,1.02,2,spacing=2.)
         self.rail(-37.5,37.5,self.depth-.1,self.top+.49,.66,2,'beam',2.6)
         for i in self.passes:
@@ -429,9 +464,9 @@ class _End:
         g=self.parts['Bastidores de publicidad']
         # The large elevated strip over General Mitre is absent on Gol Sud.
         names=[('Coca-Cola','red','white'),('RCD ESPANYOL','blue','white'),
-               ('CAIXA DE SABADELL','white','blue'),('Viatges','indigo','white'),
+               ('CAIXA DE SABADELL','white','blue'),('VIATGES','indigo','white'),
                ('CAVA','white','red'),('CAFÈ SAULA','red','white'),
-               ('IBERIA','white','red'),('PENYA','indigo','white'),
+               ('IBERIA','white','red'),('Casademont','indigo','white'),
                ('PUMA','back','white'),('MoviStar','green','white'),
                ('SANTA LUCÍA','yellow','red'),('Ferrex','white','red'),
                ('CEVASA','white','blue'),('DANI','white','red')]
@@ -451,7 +486,21 @@ class _End:
                 p=pa.lerp(pb,t)-normal*.13
                 g.box('beam',p-UP*1.35,(.11,5.9,.14),axes)
                 g.rod('beam',p-UP*3-normal*.82,p+UP*1.42,.043)
-            self.text(label,ink,mid+normal*.092,normal,w*.83,1.42 if len(label)<9 else .94,i in (0,5,6,8,9,13))
+            # Painted graphics vary in weight, line count and placement.
+            if i==5:
+                self.text('CAFÈ',ink,mid+normal*.092+UP*.67,normal,w*.43,.68)
+                self.text('Saula',ink,mid+normal*.092-UP*.36,normal,w*.77,1.3,True)
+            elif i==4:
+                self.text('CAVA',ink,mid+normal*.092,normal,w*.68,1.20)
+            elif i==12:
+                self.text(label,ink,mid+normal*.092+UP*.32,normal,w*.76,.84)
+                for j in (-.42,-.73):
+                    g.box('blue',mid+normal*.10+UP*j,(w*.58,.074,.018),axes)
+            else:
+                self.text(label,ink,mid+normal*.092,normal,w*.83,
+                          1.5 if len(label)<9 else .91,i in (0,6,7,9,13))
+            if i in (0,8,13):
+                self.labels[-1].data.offset=.009
             if i in (2,4,6,10,12):
                 for dz in (-1.24,1.24):
                     g.box(ink,mid+normal*.082+UP*dz,(w-.26,.075,.018),axes)
@@ -478,7 +527,7 @@ class _End:
             self.patch(g,'slab',q1,q2,d,self.depth-.19,base,base,.44)
         for q in (-10.5,4.5):
             self.patch(g,'slab',q-.075,q+.075,d,self.depth,base+.16,self.top+.11,(base-.19,base-.19))
-        # Dark panel with real louvres and a small matrix, unlit in daytime.
+        # Dark panel, with louvres and an unlit screen for the quiet daytime view.
         w,h=11.4,5.75
         z=base+1.12+h/2
         front=V((x,.58,z))
@@ -536,6 +585,8 @@ class _End:
         for u in (-6.5,-3.5,-.5,2.5,5.5):
             pole=cabin+UP*4.2-norm*2.4+right*u
             g.rod('paint',pole-UP*8.18,pole+UP*6.1,.054,8,.037)
+            g.rod('steel',pole+UP*6.1,pole+UP*6.18,.052,8)
+            g.rod('paint',pole-X_AXIS*.068-UP*6.3,pole-X_AXIS*.068+UP*5.94,.007,4)
             g.rod('beam',pole-UP*8.18,pole-UP*7.65,.12,8)
             if abs(u)>3.0:
                 g.rod('steel',pole-UP*4.2,pole-UP*4.2-right*u,.041,6)
@@ -553,6 +604,9 @@ class _End:
             p=self.p(q,self.depth-.12,self.top+1.43)
             t=self.p(q+1,self.depth,0)-self.p(q-1,self.depth,0)
             n=-t.normalized().cross(UP)
+            for j in (-3.65,0,3.65):
+                r=p+_axes(n)[0]*j-n*.11
+                g.rod('beam',r-UP*1.46,r+UP*.56,.042,6)
             g.box('white' if k in (0,3) else 'indigo',p,(8.3,1.11,.14),_axes(n))
             self.text(('OPEL','Auto-Reprís','Buckler','DANI')[k],('back','white','white','red')[k],
                       p+n*.083,n,6.5,.76,True)
