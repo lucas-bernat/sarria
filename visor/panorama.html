@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Volver a Sarrià · Barcelona, 1996/97</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#102132;color:#fff;font-family:system-ui,-apple-system,sans-serif;overflow:hidden;user-select:none;touch-action:none}
+canvas,#still{position:fixed;inset:0;width:100%;height:100%;cursor:grab;outline:none}
+#still{overflow:auto;touch-action:auto}#still img{height:100%;width:auto;max-width:none}
+canvas:active{cursor:grabbing}
+header,footer{position:fixed;inset-inline:0;display:flex;align-items:center;justify-content:space-between;gap:16px;pointer-events:none;padding:clamp(18px,3.5vw,48px)}
+header{top:0;background:linear-gradient(#06152599,transparent);padding-bottom:70px}
+footer{bottom:0;background:linear-gradient(transparent,#031528ba);padding-top:82px}
+.logo{display:flex;align-items:center;gap:14px;text-shadow:0 1px 12px #17304466}
+.stripes{width:33px;height:39px;background:repeating-linear-gradient(90deg,#fafafa 0 6.6px,#2364a8 6.6px 13.2px);clip-path:polygon(0 0,100% 0,100% 81%,50% 100%,0 81%)}
+h1{font-size:clamp(21px,2.4vw,32px);line-height:1.1;letter-spacing:-.055em;margin:0;font-weight:680}
+small{display:block;font-size:10px;letter-spacing:.17em;margin-top:5px;font-weight:610}
+button{font:inherit;border:0;background:none;color:inherit;pointer-events:auto;cursor:pointer;min-height:42px;transition:background .15s;display:grid;place-items:center;border-radius:7px;font-weight:550}
+button:focus-visible{outline:3px solid #60cfff;outline-offset:2px}
+button:hover{background:#ffffff26}button[aria-pressed=true]{background:#f4f7fa;color:#143354}
+.tools,nav{pointer-events:auto;display:flex;align-items:center;background:#091e34da;backdrop-filter:blur(14px);border:1px solid #ffffff36;border-radius:12px;gap:2px;padding:4px;box-shadow:0 2px 16px #0002}
+.tools button{width:42px;font-size:22px}.tools svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav button{padding:0 18px;font-size:14px;white-space:nowrap}
+#guia{font-weight:460;font-size:13px;letter-spacing:.005em;text-shadow:0 1px 6px #000;display:flex;align-items:center;gap:9px}
+#guia svg{width:26px;stroke:currentColor;fill:none;stroke-width:1.5}
+#estado{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);font-size:15px}
+#estado:empty{display:none}
+@media(max-width:740px){footer{flex-direction:column-reverse;padding-bottom:max(16px,env(safe-area-inset-bottom))}nav{width:min(100%,420px)}nav button{padding:0 8px;flex:1;font-size:13px}header{align-items:flex-start}small{font-size:9px}.stripes{width:24px;height:30px;background-size:auto;background:repeating-linear-gradient(90deg,#fff 0 4.8px,#2364a8 4.8px 9.6px)}.logo{gap:9px}.tools button{width:33px;min-height:36px}#guia{font-size:12px}}
+@media(max-height:470px){header,footer{padding:12px 18px;background:transparent}#guia{display:none}}
+</style>
+<canvas id="pano" tabindex="0" aria-label="Vista esférica del estadio. Gira con las flechas, acerca con más y aleja con menos."></canvas>
+<div id="still" hidden><img alt="Panorámica equirectangular de Sarrià"></div>
+<header>
+<div class="logo"><span class="stripes"></span><div><h1>Sarrià</h1><small>1996 / 97 &nbsp; · &nbsp; 360°</small></div></div>
+<div class="tools">
+<button id="less" title="Alejar (−)" aria-label="Alejar">−</button>
+<button id="more" title="Acercar (+)" aria-label="Acercar">+</button>
+<button id="home" title="Centrar (R)" aria-label="Centrar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 1v5M12 18v5M1 12h5M18 12h5"/><circle cx="12" cy="12" r="1.4"/></svg></button>
+<button id="full" title="Pantalla completa (F)" aria-label="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M3 15v6h6M15 21h6v-6"/></svg></button>
+</div></header>
+<div id="estado" role="status">Abriendo Sarrià…</div>
+<footer>
+<nav aria-label="Lugar de observación">
+<button aria-pressed="true" title="Tribuna (1)">Tribuna</button>
+<button aria-pressed="false" title="Preferència (2)">Preferència</button>
+<button aria-pressed="false" title="Césped (3)">Césped</button>
+</nav>
+<div id="guia"><svg viewBox="0 0 32 20"><path d="m7 4-6 6 6 6m18-12 6 6-6 6M2 10h28"/></svg>Arrastra para mirar alrededor</div>
+</footer>
+<script>
+'use strict';
+const fotos=/*IMAGENES*/[];
+const $=s=>document.querySelector(s), lienzo=$('canvas'), indicadores=[...document.querySelectorAll('nav button')];
+const gl=lienzo.getContext('webgl',{alpha:false,antialias:false});
+const acotar=(x,a,b)=>Math.min(b,Math.max(x,a));
+let actual=0, yaw=0, pitch=0, fov=62, textura, programa, listo=false, moviendo=null;
+const ejes=[[.015,-.146,65],[-.51,-.063,68],[.16,.07,62]];
+function iniciar(){
+  const shader=(tipo,src)=>{
+    const sh=gl.createShader(tipo); gl.shaderSource(sh,src);gl.compileShader(sh);
+    if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));
+    return sh;
+  };
+  programa=gl.createProgram();
+  gl.attachShader(programa,shader(gl.VERTEX_SHADER,'attribute vec2 p; varying vec2 q; void main(){q=p; gl_Position=vec4(p,0.,1.);}'));
+  gl.attachShader(programa,shader(gl.FRAGMENT_SHADER,
+  'precision highp float; varying vec2 q; uniform vec4 vista; uniform sampler2D foto; void main(){'+
+  'vec3 v=normalize(vec3(q.x*vista.w*vista.z,q.y*vista.z,1.));'+
+  'float c=cos(vista.y),s=sin(vista.y); vec2 yz=vec2(c*v.y+s*v.z,c*v.z-s*v.y);'+
+  'float u=fract(0.5+(atan(v.x,yz.y)+vista.x)/6.28318530718);'+
+  'float t=0.5-asin(clamp(yz.x,-1.0,1.0))/3.14159265359; gl_FragColor=texture2D(foto,vec2(u,t));}'));
+  gl.linkProgram(programa);
+  if(!gl.getProgramParameter(programa,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(programa));
+  gl.useProgram(programa);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  const a=gl.getAttribLocation(programa,'p');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
+  textura=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,textura);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  for(const v of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER])gl.texParameteri(gl.TEXTURE_2D,v,gl.LINEAR);
+}
+function mostrar(){
+  if(!listo)return;
+  const k=Math.min(2,devicePixelRatio||1);
+  const w=Math.round(innerWidth*k),h=Math.round(innerHeight*k);
+  if(lienzo.width!==w||lienzo.height!==h){lienzo.width=w;lienzo.height=h;gl.viewport(0,0,w,h)}
+  gl.uniform4f(gl.getUniformLocation(programa,'vista'),yaw,pitch,Math.tan(fov*Math.PI/360),w/h);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+}
+function centrar(){[yaw,pitch,fov]=ejes[actual];mostrar()}
+function elegir(i){
+  actual=i;indicadores.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+  const src=fotos[i]||('../renders/Sarria-'+[18,22,23][i]+'.jpg');
+  const img=new Image();
+  img.onerror=()=>{$('#estado').textContent='No se ha podido leer la panorámica.'};
+  img.onload=()=>{
+    if(i!==actual)return;
+    if(!gl||!programa||gl.getParameter(gl.MAX_TEXTURE_SIZE)<img.width){
+      $('#still').hidden=false;$('#still img').src=src;$('.tools').style.display='none';
+      $('#guia').textContent='Desplázate por la panorámica';$('#estado').textContent='';
+      $('#still img').onload=()=>{$('#still').scrollLeft=($('#still').scrollWidth-innerWidth)/2};return;
+    }
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
+    listo=true;centrar();$('#estado').textContent='';
+  };
+  img.src=src;
+}
+function girar(x,y){yaw+=x;pitch=acotar(pitch+y,-1.51,1.51);mostrar()}
+function zoom(k){fov=acotar(fov+k,29,95);mostrar()}
+async function pantalla(){
+  try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen()}
+  catch{ $('#full').style.display='none' }
+}
+if(!document.fullscreenEnabled)$('#full').style.display='none';
+indicadores.forEach((b,i)=>b.onclick=()=>elegir(i));
+$('#less').onclick=()=>zoom(6);$('#more').onclick=()=>zoom(-6);$('#home').onclick=centrar;$('#full').onclick=pantalla;
+lienzo.onpointerdown=e=>{lienzo.setPointerCapture(e.pointerId);moviendo=e};
+lienzo.onlostpointercapture=()=>moviendo=null;
+lienzo.onpointermove=e=>{
+ if(moviendo&&moviendo.pointerId===e.pointerId){const k=fov*.01745/innerHeight;girar((moviendo.clientX-e.clientX)*k,(e.clientY-moviendo.clientY)*k);moviendo=e}
+};
+lienzo.onwheel=e=>{e.preventDefault();zoom(acotar(e.deltaY*.032,-7,7))};
+lienzo.ondblclick=centrar;
+window.onresize=mostrar;
+window.onkeydown=e=>{
+ const k=e.key.toLowerCase();
+ if(k==='arrowup'||k==='arrowdown'||k==='arrowleft'||k==='arrowright'){
+   e.preventDefault();girar(k==='arrowleft'?-.061:k==='arrowright'?.061:0,k==='arrowup'?.045:k==='arrowdown'?-.045:0);
+ }else if(['1','2','3'].includes(k))elegir(Number(k)-1);
+ else if(k==='r')centrar();else if(k==='+'||k==='=')zoom(-5);else if(k==='-')zoom(5);else if(k==='f')pantalla()
+};
+if(gl)try{iniciar()}catch(err){programa=null}
+elegir(0);
+</script>
+</html>

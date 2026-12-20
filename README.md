@@ -1,11 +1,16 @@
 # Volver a Sarrià
 
-**Barcelona · RCD Espanyol · Temporada 1996/97**  
+**Barcelona · RCD Espanyol · Temporada 1996/97**
+
 Maqueta de estudio 01 para Blender 4.4. La visita empieza en la calle, atraviesa la entrada de Preferència, sube dieciocho escalones y sale a la grada con el marcador de Gol Sud a la izquierda.
 
 ![Sarrià y el barrio de Can Ràbia](renders/Sarria-01.png)
 
 [Descargar la maqueta](https://github.com/lucas-bernat/sarria/raw/refs/heads/main/Sarria-1997.blend) · [Ver el vídeo de 24 segundos](https://github.com/lucas-bernat/sarria/raw/refs/heads/main/Volver-a-Sarria.mp4) · [Abrir la galería](renders/) · [Consultar la recreación sonora](audio/LEEME.md)
+
+## Mirar alrededor
+
+[Descarga el visor de 360°](https://github.com/lucas-bernat/sarria/raw/refs/heads/main/Sarria-360.html) y abre el archivo **Sarria-360.html** en el navegador. Las tres vistas están incluidas y funcionan sin servidor. Arrastra para girar, usa la rueda o los botones para cambiar el zoom y pulsa **R** para volver a centrar. Las teclas **1, 2 y 3** cambian entre tribuna, Preferència y césped. Las imágenes son renders de la propia escena.
 
 ## Entrar en el estadio
 
@@ -77,6 +82,7 @@ Los controles comprueban que los recursos están empaquetados, que la cámara re
 blender -b Sarria-1997.blend -P render.py -- --vistas 1,2,3,6,9,11,14,16,17 --ancho 2560 --muestras 24
 blender -b Sarria-1997.blend -P render.py -- --vistas 21 --ancho 1110 --alto 924 --muestras 16
 blender -b Sarria-1997.blend -P render.py -- --vistas 18,22,23 --ancho 5120 --alto 2560 --muestras 16 --jpg
+python3 panoramas.py
 blender -b Sarria-1997.blend -P render.py -- --animacion --ancho 1280 --muestras 8 --carpeta .build/fotogramas
 blender -b --factory-startup --python-exit-code 1 -P montar.py
 ```
