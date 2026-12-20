@@ -94,11 +94,13 @@ blender -b Sarria-1997.blend --python-exit-code 1 -P checks/validar_foto.py
 Los controles comprueban que los recursos están empaquetados, que la cámara recorre los 576 fotogramas y que queda paso libre en la escalera y la pasarela. Se puede reproducir la galería y codificar el vídeo con las herramientas incluidas en Blender.
 
 ```sh
-blender -b Sarria-1997.blend -P render.py -- --vistas 1,2,3,5,6,7,9,11,14,16,17,24,25,26,27,28 --ancho 2560 --muestras 24
+blender -b Sarria-1997.blend -P render.py -- --vistas 24,3,1,26,27,28 --ancho 2560 --muestras 24
+blender -b Sarria-1997.blend -P render.py -- --vistas 2,5,6,7,9,11,14,16,17,25 --ancho 1920 --muestras 20
 blender -b Sarria-1997.blend -P render.py -- --vistas 21 --ancho 1110 --alto 924 --muestras 16
-blender -b Sarria-1997.blend -P render.py -- --vistas 18,22,23 --ancho 5120 --alto 2560 --muestras 16 --jpg
+blender -b Sarria-1997.blend -P render.py -- --vistas 18,22,23 --ancho 5120 --alto 2560 --muestras 12 --jpg
 python3 panoramas.py
-blender -b Sarria-1997.blend -P render.py -- --animacion --ancho 1920 --muestras 6 --carpeta .build/v2/fotogramas
+blender -b Sarria-1997.blend -P render.py -- --animacion --ancho 1920 --muestras 6 --fotograma 97 --hasta 370 --carpeta .build/v2/fotogramas
+blender -b Sarria-1997.blend -P render.py -- --animacion --ancho 1920 --muestras 5 --carpeta .build/v2/fotogramas
 blender -b --factory-startup --python-exit-code 1 -P montar.py -- --carpeta .build/v2/fotogramas
 blender -b --factory-startup --python-exit-code 1 -P checks/validar_video.py
 ```
