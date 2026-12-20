@@ -525,6 +525,54 @@ def _tufts(col,m):
                              (px+dx*lean,py+dy*lean,stem)],mat)
         shapes.append(blade.finish())
 
+    # Fine stems on the one patch close enough to see the grass at eye level.
+    def shoots(label,colors):
+        mat=_material(label,colors[1],.77)
+        nt=mat.node_tree
+        shader=nt.nodes['Principled BSDF']
+        shader.inputs['Specular IOR Level'].default_value=.23
+        tc=nt.nodes.new("ShaderNodeTexCoord")
+        tc.location=(-1050,330)
+        xyz=nt.nodes.new("ShaderNodeSeparateXYZ")
+        xyz.location=(-810,330)
+        nt.links.new(tc.outputs["Generated"],xyz.inputs[0])
+        ramp=nt.nodes.new("ShaderNodeValToRGB")
+        ramp.location=(-552,313)
+        cr=ramp.color_ramp
+        cr.elements[0].color=_srgb(colors[0])
+        cr.elements[1].color=_srgb(colors[2])
+        cr.elements.new(.48).color=_srgb(colors[1])
+        nt.links.new(xyz.outputs['Z'],ramp.inputs[0])
+        nt.links.new(ramp.outputs[0],shader.inputs['Base Color'])
+        return mat
+
+    green=shoots('Brizna · verde',[(28,56,21),(70,113,39),(135,153,64)])
+    pine=shoots('Brizna · umbría',[(25,45,21),(46,89,34),(95,139,54)])
+    yellow=shoots('Brizna · rastrojo',[(61,57,21),(121,136,41),(175,162,82)])
+    tuft=_Geometry("01 · Ballico junto al banquillo",col)
+    for _ in range(2270):
+        x,y=r(-.25,.25),r(-.25,.25)
+        heading=r(-pi,pi)
+        height=r(.014,.027)
+        hue=rng.choice((green,green,pine,pine,pine,green,yellow))
+        for _ in range(5):
+            a=heading+r(-2.56,2.56)
+            w=r(.00068,.00155)
+            stem=height*r(.65,1.19)
+            lean=r(.003,.018)
+            dx,dy=cos(a),sin(a)
+            px,py=x+r(-.007,.007),y+r(-.007,.007)
+            i=len(tuft.v)
+            mx,my=px+dx*lean*.24,py+dy*lean*.24
+            twist=a+r(-.67,.67)
+            sx,sy=sin(twist)*w*.77,cos(twist)*w*.77
+            tuft.v.extend([(px-dy*w,py+dx*w,-.0017),(px+dy*w,py-dx*w,-.0017),
+                           (mx+sx,my-sy,.57*stem),(mx-sx,my+sy,.57*stem),
+                           (px+dx*lean,py+dy*lean,stem)])
+            tuft.face((i,i+1,i+2,i+3),hue,True)
+            tuft.face((i+3,i+2,i+4),hue,True)
+    near=tuft.finish()
+
     def carpet(x0,y0,nx,ny,step,fade=False):
         for j in range(ny):
             for i in range(nx):
@@ -532,7 +580,7 @@ def _tufts(col,m):
                 radius=hypot((2*i+1-nx)/nx,(2*j+1-ny)/ny)
                 if fade and radius>=1.:
                     continue
-                source=shapes[rng.randrange(2)]
+                source=near if step<.75 else shapes[rng.randrange(2)]
                 ob=bpy.data.objects.new("Ballico · mata de banda",source.data)
                 col.objects.link(ob)
                 x,y=x0+(i+.5)*step,y0+(j+.5)*step
@@ -550,7 +598,7 @@ def _tufts(col,m):
     carpet(-8.95,-37.946,10,5,.5)
     carpet(-52.4,-30.,16,16,1.,True)
     carpet(-3.1,35.18,6,2,1.,True)
-    for source in shapes:
+    for source in shapes+[near]:
         bpy.data.objects.remove(source,do_unlink=True)
 
 

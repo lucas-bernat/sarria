@@ -5,51 +5,8 @@
  * Para rehacerlo: Node, @napi-rs/canvas y las familias indicadas (macOS).
  * Ejecutar desde la raíz: node model/rotulos_campo.cjs
  */
-const { createCanvas, Path2D } = require('@napi-rs/canvas');
-const fs = require('node:fs');
 const cols=4, rows=6, tw=1632, th=288;
-const can=createCanvas(cols*tw,rows*th), c=can.getContext('2d');
-const TAU=Math.PI*2;
-const white='#f4f2e9', paper='#f3ebd7', ink='#18191b', blue='#083474', red='#ce1c26';
-const save=fn=>{c.save(); fn(); c.restore()};
-const rect=(x,y,w,h,col)=>{c.fillStyle=col; c.fillRect(x,y,w,h)};
-function line(x,y,X,Y,col,w){c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.lineWidth=w;c.strokeStyle=col;c.stroke()}
-function poly(pts,color){c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();c.fillStyle=color;c.fill()}
-function path(d,col,stroke,w){
-  const p=new Path2D(d);
-  if(stroke){c.strokeStyle=stroke;c.lineWidth=w;c.lineJoin='round';c.stroke(p)}
-  if(col){c.fillStyle=col;c.fill(p)}
-}
-function ellipse(x,y,rx,ry,fc,sc,w){c.beginPath();c.ellipse(x,y,rx,ry,0,0,TAU);if(fc){c.fillStyle=fc;c.fill()}if(sc){c.strokeStyle=sc;c.lineWidth=w;c.stroke()}}
-const dot=(x,y,r,col)=>ellipse(x,y,r,r,col);
-const ring=(x,y,r,col,w)=>ellipse(x,y,r,r,null,col,w);
-function text(str,x,y,w,h,color,font="bold 180px Arial",slant=0,lacquer=0){
-  save(()=>{
-    c.font=font;c.textAlign='left';c.textBaseline='alphabetic';
-    const m=c.measureText(str), high=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent;
-    c.translate(x,y);c.transform(1,0,-slant,1,0,0);
-    c.scale(w/(m.actualBoundingBoxLeft+m.actualBoundingBoxRight),h/high);
-    const tx=(m.actualBoundingBoxLeft-m.actualBoundingBoxRight)/2, ty=(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2;
-    if(lacquer){c.strokeStyle=color;c.lineWidth=lacquer;c.strokeText(str,tx,ty)}
-    c.fillStyle=color;c.fillText(str,tx,ty);
-  });
-}
-const base=(id,col,fn)=>save(()=>{
-  c.translate(id%cols*tw+16,Math.floor(id/cols)*th+16);
-  rect(-16,-16,tw,th,col);fn();
-});
-function star(x,y,r,k,color,offset=0){poly(Array.from({length:k*2},(_,i)=>{
-  const a=i*Math.PI/k+offset,rad=r*(i%2?.435:1);
-  return [x+rad*Math.sin(a),y-rad*Math.cos(a)]
-}),color)}
-function logoCaixa(x,y,s){
-  save(()=>{c.translate(x,y);c.scale(s,s);
-    path('M-108 -37 Q-79 -34 -17 -27 Q-24 -81 -15 -109 Q-8 -120 -5 -103 Q-1 -69 11 -38 C31 -42 65 -67 103 -70 Q81 -36 26 -6 C41 19 67 64 67 82 C58 89 16 46 -3 17 L-70 95 C-88 101 -72 49 -30 -7 Q-97 -11 -108 -37Z','#1770bc');
-    dot(68,47,23,'#d72426');dot(40,90,14,'#eeb126')})
-}
-function logoOpel(x,y,s,col){save(()=>{c.translate(x,y);c.scale(s,s);ring(0,0,83,col,16);path('M-141 -25 L-15 -22 L8 1 L131 10 L140 26 L-4 22 L-24 0 L-132 -10Z',col)})}
-function disc(x,y,r,col){c.beginPath();c.arc(x,y,r,0,TAU);c.fillStyle=col;c.fill()}
-function swoosh(x,y,s,fill,outline,w){save(()=>{c.translate(x,y);c.scale(s,s);path('M0 96 C-12 71 6 28 48 -4 C28 56 47 70 95 62 L365 4 Q364 7 362 8 L90 105 C56 117 14 120 0 96Z',fill,outline,w)})}
+const {can,c,TAU,white,paper,ink,blue,red,save,rect,line,poly,path,ellipse,dot,ring,text,base,star,logoCaixa,logoOpel,disc,swoosh,puma,dani,write}=require('./tinta.cjs').sheet(cols,rows,tw,th);
 // Perfil del fondo oeste, de izquierda a derecha desde el césped.
 base(0,'#f4cf4b',()=>{
   rect(-16,6,tw,6,'#df761d');rect(-16,242,tw,7,'#df761d');
@@ -82,7 +39,7 @@ base(4,'#af1926',()=>{
 });
 base(5,'#10161a',()=>{
   text('PUMA',677,136,905,186,white,'210px Impact',.02,5);
-  path('M1169 205 Q1205 165 1235 148 C1291 140 1205 90 1160 60 Q1135 48 1134 22 Q1150 19 1166 41 C1208 83 1225 82 1278 81 Q1308 85 1333 74 L1378 49 L1394 26 L1414 44 L1459 51 L1445 67 L1402 69 L1455 84 L1476 108 L1405 99 L1361 109 Q1311 141 1276 157 L1254 192 L1197 203 L1191 218 L1164 217Z',white)
+  puma(1129,10,.89,.82);
 });
 base(6,'#192028',()=>{
   logoCaixa(228,131,.96);
@@ -113,10 +70,7 @@ base(12,'#18191e',()=>{swoosh(471,22,1.79,white)});
 base(13,'#b12728',()=>{
   text('CAIXA DE TERRASSA',799,128,1491,167,white,'185px "Times New Roman"',0,2);
 });
-base(14,white,()=>{
-  path('M414 183 Q633 105 1191 177 Q845 192 465 242Z','#154180');
-  text('DANI',800,116,875,156,'#c42c2e','183px Impact',.075,2);
-});
+base(14,white,()=>{dani(279,0,1042,251)});
 base(15,'#edcf69',()=>{
   text('OPEL',181,128,274,113,ink,'bold 150px Arial',0,3);
   logoOpel(446,127,.74,ink);text('MOTOR REPRIS',1066,130,982,157,ink,'160px Impact',0,1)
@@ -172,15 +126,4 @@ save(()=>{
   c.drawImage(can,288,th*5,288,288,216,50,120,120);
 });
 const file='assets/pintura-campo-97.jpg';
-// Very slight pigment variation to reduce the solid digital look of large screen prints.
-// Transfer bake without outside photos; the panel's larger weathering is in its shader.
-const pix=c.getImageData(0,0,can.width,can.height);
-let seed=19810782;
-for(let i=0;i<pix.data.length;i+=4){
-  seed=(Math.imul(1664525,seed)+1013904223)>>>0;
-  const grain=(seed/4294967296-.5)*6.1;
-  for(let j=0;j<3;j++)pix.data[i+j]+=grain;
-}
-c.putImageData(pix,0,0);
-fs.writeFileSync(file,can.toBuffer('image/jpeg',95));
-console.log(file, fs.statSync(file).size, can.width,can.height);
+write(file);
