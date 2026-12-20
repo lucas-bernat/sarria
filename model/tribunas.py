@@ -22,6 +22,11 @@ Referencias:
 - La carcasa, los números de asiento y las señales a pie de calle se modelan
   por analogía con la época. Los rótulos finales se convierten en mallas y
   el .blend no requiere fuentes instaladas.
+- Fachada de acceso de Tribuna, fotografía histórica de la colección del
+  proyecto. Se conserva la grafía R.C.D. ESPAÑOL de la imagen. No se ha
+  podido confirmar que se mantuviera tras el cambio de nombre de 1995.
+  La reja es un calado en esmalte marfil. El emblema de 1995–2005 se ha
+  utilizado para dar proporción a las tres franjas interiores.
 
 Hipótesis: los espesores, alturas, pórticos y trazado de vomitorios se han
 ajustado por proporción. La modulación de los asientos y los rótulos evoca las
@@ -197,6 +202,9 @@ def _materials():
             mat = _surface(prefix+str(n), tone, .405, .0)
             _finish(mat, .2 if prefix == 'Blanco' else .28, .00038, 4.3)
     for name, code, rough, metal in (
+            ('Forja marfil','E8E4CF',.38,.23), ('Canto de letra','314960',.44,.47),
+            ('Letras de fachada','F1EFD9',.31,.14), ('Pletina','747B79',.42,.54),
+            ('Nervio de ventana','BBB590',.47,.29), ('Cristal azulado','446364',.165,.45),
             ('Tuerca','8B8F86',.42,.66), ('Arandela','515856',.52,.67),
             ('Esmalte','D3CFC2',.31,.09), ('Amarillo vial','DDB857',.67,.02),
             ('Acero pintado','394E61',.475,.29), ('Óxido de hierro','925036',.72,.16),
@@ -212,6 +220,13 @@ def _materials():
                 'Esmalte','Chapa mate','Ladrillo visto','Baldosa','Conducto','Latón','Visera'):
         _finish(_M[key], .51 if key in ('Portón','Acero pintado','Baldosa','Ladrillo visto') else .32,
                 .0019 if key in ('Ladrillo visto','Baldosa') else .00075, 3.)
+    for key in ('Vidrio','Ventana','Cristal azulado'):
+        shader=_M[key].node_tree.nodes['Principled BSDF']
+        shader.inputs['Coat Weight'].default_value=.61
+        shader.inputs['Coat Roughness'].default_value=.077
+    for key in ('Forja marfil','Letras de fachada','Nervio de ventana'):
+        _finish(_M[key],.26,.0007,10.)
+        _age(_M[key],.36)
     _M['Visera'].node_tree.nodes['Principled BSDF'].inputs['Transmission Weight'].default_value = .46
     _M['Visera'].node_tree.nodes['Principled BSDF'].inputs['IOR'].default_value = 1.48
     _surface('Lente','CDD4CA',.16,.24,glow=.17)
@@ -306,6 +321,12 @@ def _finish_signs():
         if key not in cache:
             mesh=bpy.data.meshes.new_from_object(old.evaluated_get(deps),depsgraph=deps)
             mesh.name='Letras · '+c.body
+            if c.materials[0] == _M['Letras de fachada']:
+                mesh.materials.append(_M['Canto de letra'])
+                mesh.update()
+                for face in mesh.polygons:
+                    if face.normal.z<.36:
+                        face.material_index=len(mesh.materials)-1
             if not mesh.vertices:
                 continue
             lo=Vector(tuple(min(v.co[j] for v in mesh.vertices) for j in range(3)))
@@ -443,6 +464,11 @@ class Geo:
         curve.resolution_u = 4
         curve.offset = 0
         curve.extrude=.001
+        if mat=='Letras de fachada':
+            curve.extrude=.102
+            curve.bevel_depth=.004
+            curve.bevel_resolution=1
+            curve.resolution_u=8
         font=_font(style)
         if font:
             curve.font=font
@@ -1050,6 +1076,136 @@ def _gate(g,d,a,b):
             g.rod('Tuerca',(u,d+.31,z),(u,d+.334,z),.013,6)
 
 
+def _club_crest(g,d):
+    """Escudo calado sobre los travesaños de un vano de la galería superior."""
+    x,h,y=3.41,14.55,d+.625
+    def p(dx,dz,dy=0):
+        return x+dx,y+dy,h+dz
+    def path(points,r=.036,mat='Forja marfil',dy=0):
+        # Sweep one continuous welded rail. No faceted end caps along the bends.
+        if len(points)==2:
+            g.rod(mat,p(*points[0],dy),p(*points[1],dy),r,12)
+            return
+        centres=[Vector(g.pt(*p(*q,dy))) for q in points]
+        closed=(centres[0]-centres[-1]).length<1.e-5
+        if closed:
+            centres.pop()
+        size=len(centres)
+        base=len(g.v)
+        n=12
+        material=g.ids.setdefault(mat,len(g.ids))
+        for i,c in enumerate(centres):
+            a=centres[(i-1)%size if closed else max(0,i-1)]
+            b=centres[(i+1)%size if closed else min(size-1,i+1)]
+            tangent=(b-a).normalized()
+            tx=tangent.cross(Vector((0,1,0))).normalized()
+            tz=tangent.cross(tx)
+            g.v.extend(tuple(c+r*(tx*cos(2*pi*j/n)+tz*sin(2*pi*j/n))) for j in range(n))
+        for i in range(size if closed else size-1):
+            k=base+i*n
+            t=base+((i+1)%size)*n
+            for j in range(n):
+                f=(j+1)%n
+                g.smooth.add(len(g.f))
+                g.f.append((k+j,k+f,t+f,t+j))
+                g.idx.append(material)
+        if not closed:
+            g.f.extend((tuple(range(base+n-1,base-1,-1)),tuple(range(base+(size-1)*n,base+size*n))))
+            g.idx.extend((material,material))
+    def oval(cx,cz,rx,rz,n=56,thick=.034,dy=0):
+        path([(cx+rx*cos(2*pi*i/n),cz+rz*sin(2*pi*i/n)) for i in range(n+1)],
+             thick,dy=dy)
+    def arch(a,b,c,e,r=.041):
+        def at(t):
+            u=1-t
+            return tuple((u**3)*a[i]+3*u*u*t*b[i]+3*u*t*t*c[i]+t**3*e[i]
+                         for i in range(2))
+        path([at(i/18) for i in range(19)],r)
+    # Rear ties and two cleats on each of the existing structural columns.
+    for sign in (-1,1):
+        post=x+sign*3.41
+        for dz in (-.84,1.39):
+            z=h+dz
+            g.box('Pletina',post-.136,post+.136,d+.277,d+.355,z-.218,z+.218)
+            for u in (post-.079,post+.079):
+                for height in (z-.147,z+.147):
+                    g.rod('Tuerca',(u,d+.351,height),(u,d+.399,height),.023,6)
+            ex=(2.045**2-dz**2)**.5
+            g.rod('Pletina',(post,d+.341,z),p(sign*ex,dz,-.044),.027,8)
+        g.rod('Pletina',p(sign*.975,-1.82,-.027),p(sign*.975,-2.842,-.263),.024,8)
+        g.rod('Pletina',p(sign*.99,3.34,-.019),p(sign*.99,4.88,-.318),.019,8)
+    # Two uninterrupted circular hoops. The figure in the photograph is open,
+    # so the three diagonal fields are traced with pairs of wrought bars.
+    outer,inner=2.045,1.452
+    oval(0,0,outer,outer,120,.047)
+    oval(0,0,inner,inner,96,.042)
+    for offset in (-1.085,-.517,-.291,.291,.517,1.085):
+        r=(inner**2-offset**2)**.5
+        path([((t-offset)*.707107,(t+offset)*.707107) for t in (-r,r)],.026)
+    for j in range(12):
+        t=j*pi/6
+        path([(r*cos(t),r*sin(t)) for r in (inner,outer)],.014,'Pletina',-.043)
+    for sign in (-1,1):
+        oval(sign*1.735,0,.065,.065,16,.016)
+    # The crown is made of paired scrolls with a rolled bead and an open orb.
+    for side in (-1,1):
+        arch((0,3.245),(.697*side,3.683),(.929*side,3.03),(.441*side,2.272))
+        arch((.571*side,3.227),(1.387*side,3.459),(1.33*side,2.82),(.901*side,2.135))
+        arch((.10*side,2.208),(.57*side,2.416),(.85*side,2.274),(1.04*side,2.128),.031)
+        path([(.915*side,2.037),(.77*side,1.886)],.031)
+    for i in range(-2,3):
+        oval(.422*i,2.168-.037*i*i,.119,.114,22,.027)
+    for dz in (2.023,2.098):
+        path([(j*.06,dz-.156*(j/16)**2) for j in range(-16,17)],.035)
+    path([(0,2.166),(0,3.391)],.049)
+    oval(0,3.497,.141,.141,32,.036)
+    path([(0,3.598),(0,3.92)],.04)
+    path([(-.133,3.796),(.133,3.796)],.035)
+    ob=g.flush('Oeste · Escudo calado, corona y anclajes de Tribuna')
+    ob['documentación']='Fotografía histórica de la fachada. Fecha de retirada sin verificar.'
+
+
+def _club_letters(g,d):
+    """Historically lettered open balustrade, supported by the projecting press balcony."""
+    g.box('Cemento',-16.26,16.26,d+3.5,d+4.269,7.166,7.465)
+    g.box('Canto',-16.31,16.31,d+4.248,d+4.32,7.168,7.518)
+    g.box('Pletina',-16.22,16.22,d+4.126,d+4.211,7.493,7.571)
+    for i in range(17):
+        u=(i-8)*2.012
+        g.box('Forja marfil',u-.023,u+.023,d+4.12,d+4.184,7.449,8.462)
+        g.box('Pletina',u-.057,u+.057,d+4.097,d+4.218,7.445,7.487)
+        if i<16:
+            for k in range(1,11):
+                v=u+2.012*k/11
+                g.rod('Forja marfil',(v,d+4.148,7.544),(v,d+4.148,8.427),.013,7)
+    g.box('Forja marfil',-16.164,16.164,d+4.093,d+4.212,8.41,8.482)
+    # Individual raised characters follow the radius of the stand. White enamel
+    # faces, painted metal returns, two mounting rails and a bolted bracket.
+    for z in (7.765,8.344):
+        g.box('Canto de letra',-6.99,6.99,d+4.195,d+4.244,z-.037,z+.037)
+    letters='R.C.D. ESPAÑOL'
+    widths=(1.05,.181,1.08,.181,1.024,.181,.308,.944,1.024,1.033,1.105,1.063,1.114,.893)
+    space=.133
+    cursor=-(sum(widths)+(len(widths)-1)*space)*.5
+    for char,width in zip(letters,widths):
+        u=cursor+width/2
+        if char!=' ':
+            height=.184 if char=='.' else (1.267 if char=='Ñ' else 1.079)
+            g.label(char,'Letras de fachada',u,d+4.347,7.586+height/2,
+                    width,height,True,'anuncio')
+            for h in (7.762,8.34):
+                if char!='.' or h<8:
+                    g.rod('Pletina',(u,d+4.202,h),(u,d+4.294,h),.037,8)
+        cursor+=width+space
+    for j in range(9):
+        u=(j-4)*3.964
+        g.prism('Pórticos',u-.082,u+.082,[(d+3.38,6.512),(d+4.216,7.177),
+                                         (d+4.216,7.232),(d+3.38,7.232)])
+    ob=g.flush('Oeste · Balcón de Tribuna y soporte del rótulo',.004)
+    ob['inscripción']=letters
+    ob['documentación']='Grafía de la fotografía de archivo. Vigencia en 1997 sin confirmar.'
+
+
 def _facade(g,rows,east):
     d=rows[-1][1]
     h=rows[-1][2]
@@ -1181,18 +1337,26 @@ def _facade(g,rows,east):
     g.box('Pórticos',-EDGE,EDGE,d-.21,d+.26,h-.48,h+1.15)
     g.box('Canto',-EDGE-.06,EDGE+.06,d-.26,d+.32,h+1.15,h+1.23)
     if not east:
-        # Projecting two-storey press block; its ornament is conjectural.
+        # Two storeys of glazing and closely spaced metal window mullions
+        # behind the original wrought-iron rail, reconstructed from the street view.
         for z in (3.8,7.38):
             g.box('Enfoscado',-16.15,16.15,d+.20,d+3.41,z,z+3.57)
             for j in range(22):
                 x=(j-10.5)*1.43
-                g.box('Hierro',x-.713,x+.713,d+3.405,d+3.49,z+.82,z+2.95)
-                g.box('Vidrio' if j%3 else 'Ventana',x-.66,x+.66,d+3.49,d+3.52,z+.904,z+2.89)
+                g.box('Nervio de ventana',x-.713,x+.713,d+3.398,d+3.49,z+.172,z+3.281)
+                g.box(('Vidrio','Cristal azulado','Ventana','Cristal azulado')[j%4],
+                      x-.674,x+.674,d+3.49,d+3.52,z+.231,z+3.216)
+                g.box('Nervio de ventana',x-.023,x+.023,d+3.507,d+3.582,z+.204,z+3.272)
+                for v in (z+.953,z+2.482):
+                    g.box('Nervio de ventana',x-.71,x+.71,d+3.519,d+3.563,v,v+.048)
             g.box('Canto',-16.29,16.29,d+.17,d+3.76,z+3.32,z+3.64)
         for x in (-15.2,-7.6,0,7.6,15.2):
-            g.box('Pórticos',x-.32,x+.32,d+2.1,d+2.81,-.08,3.88)
+            g.box('Pórticos',x-.32,x+.32,d+2.1,d+2.81,-.19,3.88)
         g.box('Viga',-16.15,16.15,d+.35,d+3.48,3.41,3.83)
     g.flush(('Este' if east else 'Oeste')+' · Fachada porticada y accesos')
+    if not east:
+        _club_crest(g,d)
+        _club_letters(g,d)
 
 
 def _floodlight(g,x,front,number):
