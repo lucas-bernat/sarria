@@ -92,9 +92,29 @@ def montar(col,pts):
     orient(near,(59.8,-23,4),(34,9,5))
     cover=cam('20 · Tribuna de pie',21)
     orient(cover,(-12.6,-56.59,16.25),(-4,10,6))
+    # Cámara perpendicular a la rejilla del ICGC. El centro de la ortofoto
+    # está 5,5 m al oeste y 19 m al sur del centro del césped.
+    grid=cam('21 · Cotejo ICGC · norte arriba',36)
+    a=radians(41.5)
+    grid.location=(-5.5*cos(a)+19*sin(a),-5.5*sin(a)-19*cos(a),295)
+    grid.rotation_euler=(0,0,a)
+    grid.data.type='ORTHO';grid.data.ortho_scale=370
+    grid['Formato']='370 × 308 m. Render a 1110 × 924 o 2220 × 1848 px. EPSG:25831.'
+    grid['Encuadre']='427348,4582606 — 427718,4582914'
+    for i,name,eye,aim in [
+            (22,'Preferència',(-30.44,45.37,4.688),(-26,0,4.688)),
+            (23,'Centro del campo',(0,0,1.67),(0,50,1.67))]:
+        c=cam('%02d · Panorama 360 · '%i+name,24)
+        orient(c,eye,aim)
+        c.data.type='PANO';c.data.panorama_type='EQUIRECTANGULAR'
+        c['Formato']=full['Formato']
     sound=Path(__file__).resolve().parents[1]/'audio'/'Volver-a-Sarria.wav'
     if sound.exists():
         editor=s.sequence_editor_create()
         strip=editor.strips.new_sound('Ambiente de estudio · 24 s',str(sound),1,1)
         strip.sound.pack();strip.sound.filepath='//audio/Volver-a-Sarria.wav'
         strip.frame_final_duration=576
+        # Conservar el audio durante la reproducción de la línea de tiempo.
+        # Los renders de cámara se calculan desde la escena 3D.
+        s.render.use_sequencer=False
+        s.sync_mode='AUDIO_SYNC'

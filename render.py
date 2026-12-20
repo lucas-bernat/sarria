@@ -11,6 +11,7 @@ p.add_argument('--cpu',action='store_true')
 p.add_argument('--exposicion',type=float)
 p.add_argument('--fotograma',type=int,default=1)
 p.add_argument('--animacion',action='store_true',help='Secuencia de la cámara 13, reanudable por fotogramas')
+p.add_argument('--jpg',action='store_true',help='Guardar las vistas fijas como JPEG de alta calidad')
 p.add_argument('--hasta',type=int,default=576)
 opt=p.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
 out=Path(opt.carpeta).resolve();out.mkdir(parents=True,exist_ok=True)
@@ -44,7 +45,10 @@ if opt.animacion:
 for n in (() if opt.animacion else map(int,opt.vistas.split(','))):
     camera=next(ob for ob in sc.objects if ob.type=='CAMERA' and ob.name.startswith('%02d ·'%n))
     sc.camera=camera
-    sc.render.filepath=str(out/('Sarria-%02d.png'%n))
+    if opt.jpg:
+        sc.render.image_settings.file_format='JPEG'
+        sc.render.image_settings.quality=96
+    sc.render.filepath=str(out/('Sarria-%02d.%s'%(n,'jpg' if opt.jpg else 'png')))
     t=time.monotonic()
     bpy.ops.render.render(write_still=True)
     print(camera.name, round(time.monotonic()-t,1),'s',flush=True)

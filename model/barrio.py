@@ -288,40 +288,55 @@ def road(mesh,points,w,lanes=2,off=0.,edge=True):
 def training(parent):
     b=Mesh(); B=b.box
     # Anexo levantado en la esquina suroeste de Gol Sud.
-    B(70,-58.2,3.45,27.0,9.2,7.25,'Ladrillo')
-    for z in (.2,3.38,6.89):
+    B(70,-58.2,5.12,27.0,9.2,10.54,'Ladrillo')
+    for z in (.2,3.38,6.89,10.17):
         B(70,-58.2,z,27.5,9.8,.24,'Piedra')
     for s in (-1,1):
         for j in range(10):
             x=57.95+j*2.67
-            for z in (1.83,5.26):
+            for z in (1.83,5.26,8.57):
                 B(x,-58.2+s*4.63,z,2.44,.12,2.02,'Ventana')
                 for u in (-.64,0,.64): B(x+u,-58.2+s*4.72,z,.052,.10,2.02,'Acero')
                 B(x,-58.2+s*4.74,z+.32,2.38,.10,.055,'Acero')
-            B(x-1.21,-58.2+s*4.75,3.45,.15,.29,7.25,'Cal')
+            B(x-1.21,-58.2+s*4.75,5.12,.15,.29,10.54,'Cal')
     for j in range(6):
         B(58.1+j*4.74,-63.86,1.62,.22,.22,3.58,'Cal')
     B(70,-63.64,3.45,27.22,2.25,.23,'Piedra')
-    B(70,-58.2,7.16,27.51,9.76,.25,'Terrado')
+    B(70,-58.2,10.44,27.51,9.76,.25,'Terrado')
     for j in range(3):
-        B(60+j*9,-57.83,7.49,2.1,2.4,.5,'Garaje')
+        B(60+j*9,-57.83,10.78,2.1,2.4,.5,'Garaje')
     b.obj('Anexo de Gol Sud · cubierta de rasilla',parent)
     b=Mesh(); B=b.box
-    # Campo de entrenamiento visible tras Gol Sud en las tomas de época.
-    B(105,-5,BASE+.021,36,78,.065,'Hierba')
-    for s in [-1,1]:
-        B(105+16*s,-5,BASE+.06,.08,72,.022,'Línea')
-        B(105,-5+36*s,BASE+.06,32,.08,.022,'Línea')
-        for z in (0,2.3):
-            B(105,-5+37.4*s,z,6,.08,.08,'Alero')
-        for h in [-3,3]:
-            B(105+h,-5+37.4*s,1.15,.08,.08,2.3,'Alero')
-        for j in range(21):
-            B(105+s*18.3,-44+j*3.9,1.9,.066,.066,4.1,'Acero')
-        B(105+s*18.3,-5,3.95,.054,78,.061,'Forja')
-        B(105+s*18.3,-5,.36,.16,78,.92,'Piedra')
-    B(105,-5,BASE+.06,32,.1,.021,'Línea')
-    b.obj('Terreno auxiliar · interpretación de las vistas aéreas',parent)
+    # El contorno oscuro que se ve tras Gol Sud en el vuelo de 1994.
+    # La parcela se estrecha junto a la calle. Uso y pavimento estimados.
+    campo=[(87,-9.9),(127.5,-9.9),(129.6,11.6),(93,32.1),(83.4,26.5),(84.15,4)]
+    b.faces([(x,y,BASE+.025) for x,y in campo],[tuple(range(len(campo)))],'Hierba')
+    for a,d in zip(campo,campo[1:]+campo[:1]):
+        b.line(a,d,.19,.36,.96,'Piedra')
+        length=hypot(d[1]-a[1],d[0]-a[0])
+        div=int(length/3.4)+1
+        for j in range(div):
+            u=j/div
+            x=a[0]+(d[0]-a[0])*u;y=a[1]+(d[1]-a[1])*u
+            B(x,y,2.22,.083,.083,4.52,'Acero')
+        for h in range(15):
+            b.line(a,d,.014,.87+h*.25,.018,'Forja')
+    # Pista contigua, tapia y pabellón bajo junto al anexo.
+    B(110,-34,BASE+.008,43,41,.03,'Tierra')
+    B(104,-56.2,1.56,30,8.2,3.45,'Cal')
+    for j in range(12):
+        B(90.25+j*2.5,-60.32,1.52,2.25,.14,1.82,'Ventana')
+        B(90.25+j*2.5,-60.48,1.52,.068,.17,1.9,'Cal')
+    for sign in [-1,1]:
+        for i in range(80):
+            y=-56.2+sign*(i+.5)*.055
+            B(104,y,4.07-.01*i,30.7,.064,.126 if i%3==0 else .068,'Alero')
+    for a,d in [((83.6,-64.1),(148,-50)),((148,-50),(169,-17)),
+                ((169,-17),(131.6,11.3)),((88.4,-51),(88.4,-11.4)),
+                ((88.4,-11.4),(130.1,-11.4))]:
+        b.line(a,d,.21,1,2.41,'Piedra')
+        b.line(a,d,.31,2.22,.11,'Ladrillo')
+    b.obj('Instalaciones anexas · estimación sobre el vuelo de 1994',parent)
 
 
 def car_proto(idx):
@@ -384,7 +399,7 @@ def landscape(parent):
            ([(1083,110),(1152,308),(1238,554),(1324,831),(1392,958)],19.,5),
            ([(949,404),(1060,534),(1123,670),(1198,894)],7.,2),
            ([(675,637),(709,678),(779,758),(858,813),(947,855)],6.6,2),
-           ([(713,682),(545,754)],6.8,2), ([(975,840),(928,903)],6.5,2),
+           ([(713,682),(545,754)],6.8,2), ([(986,847),(942,911)],6.5,2),
            ([(1228,564),(1089,604)],7.,2), ([(1003,397),(849,180)],8.,2)]
     for k,(pts,w,l) in enumerate(roads):
         road(b,[xy(*p) for p in pts],w,l,.0017*k,k!=4)
@@ -410,8 +425,9 @@ def landscape(parent):
         place(treetop,tree_models,trees,'Plátano de sombra',i,x,y,BASE,R.random()*2*pi,sz)
     b=Mesh()
     for xx,yy,count,angle in [(-47,80,24,.04),(-42,87,21,.04),(-38,96,17,.04),(-30,102,15,.04),
-                              (-28,-83,26,0),(11,-94,14,.20),(-42,-98,19,.27),(-61,-106,14,.30),
-                              (134,14,14,1.1),(142,8,13,1.1)]:
+                              (34.5,-96,11,.50),(34.9,-104,14,.50),(34.3,-112,13,.50),
+                              (-28,142.6,15,-.55),(-17.8,149.2,20,-.55),
+                              (138.8,38.2,14,-.60),(144.3,44.0,13,-.60)]:
         c=cos(angle);s=sin(angle)
         b.box(xx+c*count*1.28,yy+s*count*1.28,BASE+.026,count*2.56+3,6.5,.04,'Garaje',angle)
         for i in range(count):
