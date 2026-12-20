@@ -6,17 +6,17 @@ from mathutils import Vector
 
 # nombre, posición, mirada, distancia focal. No son ópticas de archivo calibradas.
 SHOTS = [
- ('01 · Can Ràbia', (136,-196,131), (0,0,4), 43),
- ('02 · Desde Gol Sud', (66,-19,9.4), (-7,10.8,4.7), 25),
- ('03 · Bajo la visera', (-31,51,14.3), (17,-10,6), 22),
- ('04 · Gol Nord y marcador', (-103,4,38.8), (8,-7,3), 33),
- ('05 · A ras de césped', (-45,-31,1.72), (-2,19,6.0), 27),
- ('06 · La curva de Mitre', (-43,-54,17), (5,1,5), 23),
- ('07 · Avinguda de Sarrià', (90,-103,4.5), (17,-53,9), 31),
- ('08 · Tribuna desde el lateral', (15,40.0,2.6), (0,-36,6.7), 28),
+ ('01 · Can Ràbia', (160,-207,152), (0,-3.4,4), 41),
+ ('02 · Desde Gol Sud', (65,-11.55,5.95), (-3,3.5,4.8), 22),
+ ('03 · Bajo la visera', (-34,52.1,15.57), (19,-7.8,5.55), 22),
+ ('04 · Gol Nord y marcador', (-92,7,42), (3,-4,.5), 28),
+ ('05 · A ras de césped', (-48,-25,1.60), (0,24,6.3), 25),
+ ('06 · La curva de Mitre', (-37.3,-55.22,16.78), (3,6,4), 23),
+ ('07 · Avinguda de Sarrià', (53,-79,2.6), (18,-62,8), 24),
+ ('08 · Tribuna desde el lateral', (10,42.9,4.15), (0,-32,6.0), 25),
  ('09 · Planta', (0,0,261), (0,0,0), 0),
  ('10 · Gradería oeste', (12,177,123), (0,-3,5), 37),
- ('11 · Luz de tarde', (82,69,30), (-13,1,4), 28),
+ ('11 · Marcador de Gol Sud', (66,23,6.65), (75,-18,9.4), 18),
 ]
 
 
@@ -28,10 +28,17 @@ def orient(obj,eye,target):
 def sunlight(col):
     # Sol de poniente, con luz a través de la grada descubierta.
     data=bpy.data.lights.new('Sol de junio · simulación libre','SUN')
-    data.color=(1.,.787,.57); data.energy=5.25; data.angle=radians(1.35)
+    data.color=(1.,.749,.478); data.energy=6.60; data.angle=radians(1.03)
     obj=bpy.data.objects.new('Sol · tarde sobre General Mitre', data)
     col.objects.link(obj)
-    orient(obj,(-93,-73,89),(0,0,0))
+    orient(obj,(-72,-97,59),(0,0,0))
+    rebote=bpy.data.lights.new('Luz rebotada · acera de Preferència','AREA')
+    rebote.energy=280
+    rebote.shape='DISK';rebote.size=7
+    rebote.color=(1.,.865,.72)
+    luz=bpy.data.objects.new('Rebote de fachada',rebote)
+    col.objects.link(luz)
+    orient(luz,(-29.5,65.0,5.7),(-30.44,59.,2.2))
     world=bpy.data.worlds.new('Barcelona · cielo de verano')
     world.use_nodes=True
     bpy.context.scene.world=world
@@ -85,7 +92,7 @@ def quality(scene):
     scene.render.image_settings.file_format='PNG';scene.render.image_settings.color_mode='RGB'
     scene.view_settings.view_transform='AgX'
     scene.view_settings.look='AgX - Medium High Contrast'
-    scene.view_settings.exposure=-.08
+    scene.view_settings.exposure=.25
     scene.render.film_transparent=False
     scene.render.filepath='//renders/Sarria-'
     scene.unit_settings.system='METRIC'
@@ -98,6 +105,11 @@ def build():
     col=bpy.data.collections.new('00  Vistas y luz  ·  1996–97')
     scene.collection.children.link(col)
     cameras(col);sunlight(col);quality(scene)
+    import sys
+    trib=sys.modules.get('model.tribunas')
+    if hasattr(trib,'route_points'):
+        from model.paseo import montar
+        montar(col, trib.route_points())
     for screen in bpy.data.screens:
         for area in screen.areas:
             if area.type!='VIEW_3D': continue

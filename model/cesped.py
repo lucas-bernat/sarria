@@ -476,7 +476,7 @@ def _pits(col,m):
             g.rod((xx,back+.097,0),frame(xx,0),.018,galvanized)
             if k in (0,segments):
                 tip = frame(xx,10)
-                g.rod(tip,(xx,tip[1],0),.021,m['white'])
+                g.rod(tip,(xx,tip[1],floor),.021,m['white'])
                 glass.patch([frame(xx,j) for j in range(11)]+[(xx,tip[1],0),(xx,back+.097,0)],m['acrylic'])
         pit = g.finish()
         edge = pit.modifiers.new("Cantos de las butacas", 'BEVEL')

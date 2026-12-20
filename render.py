@@ -10,6 +10,8 @@ p.add_argument('--carpeta',default='renders')
 p.add_argument('--cpu',action='store_true')
 p.add_argument('--exposicion',type=float)
 p.add_argument('--fotograma',type=int,default=1)
+p.add_argument('--animacion',action='store_true',help='Secuencia de la cámara 13, reanudable por fotogramas')
+p.add_argument('--hasta',type=int,default=576)
 opt=p.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
 out=Path(opt.carpeta).resolve();out.mkdir(parents=True,exist_ok=True)
 sc=bpy.context.scene
@@ -23,13 +25,23 @@ if not opt.cpu:
             sc.cycles.device='GPU'
     except (TypeError,ValueError): pass
 sc.render.engine='CYCLES'
+sc.render.use_sequencer=False
 sc.cycles.samples=opt.muestras
 sc.render.resolution_x=opt.ancho; sc.render.resolution_y=opt.alto or round(opt.ancho*9/16)
 sc.render.resolution_percentage=100;sc.render.use_persistent_data=True
 if opt.exposicion is not None: sc.view_settings.exposure=opt.exposicion
 sc.frame_set(opt.fotograma)
 print('Dispositivo:',sc.cycles.device,flush=True)
-for n in map(int,opt.vistas.split(',')):
+if opt.animacion:
+    sc.camera=next(ob for ob in sc.objects if ob.type=='CAMERA' and ob.name.startswith('13 ·'))
+    sc.frame_start=opt.fotograma
+    sc.frame_end=opt.hasta
+    sc.render.filepath=str(out/'####')
+    sc.render.use_overwrite=False
+    sc.render.image_settings.compression=12
+    sc.cycles.use_animated_seed=False
+    bpy.ops.render.render(animation=True)
+for n in (() if opt.animacion else map(int,opt.vistas.split(','))):
     camera=next(ob for ob in sc.objects if ob.type=='CAMERA' and ob.name.startswith('%02d ·'%n))
     sc.camera=camera
     sc.render.filepath=str(out/('Sarria-%02d.png'%n))

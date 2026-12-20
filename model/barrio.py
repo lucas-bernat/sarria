@@ -10,7 +10,6 @@ import random
 from mathutils import Vector
 
 R = random.Random(19970621)
-C = S = None
 M = {}
 BASE = -.17
 A = radians(41.5)
@@ -121,7 +120,7 @@ def slab(c,title,origin,w,d,n,theta,kind='Piedra',detail=1,style='balcon',h0=0):
     """Fachada al sur local (-Y), alturas en plantas y cuerpo de coronación."""
     b=Mesh(); B=b.box
     floors=3.05; top=n*floors+3.65
-    B(0,0,top/2,w,d,top,kind)
+    B(0,0,(top-h0)/2,w,d,top+h0,kind)
     B(0,0,top+.11,w+.43,d+.42,.22,'Piedra')
     B(0,0,top+.27,w-.35,d-.35,.17,R.choice(['Terrado','Terrado','Garaje']))
     for side in (-1,1):
@@ -360,12 +359,12 @@ def treetop(idx):
         center=Vector((rad*cos(theta),rad*sin(theta),R.uniform(3.65,5.75) if j<=12 else R.uniform(5.55,6.65)))
         b.stick((.03,0,2.21+j*.062),center,.086,'Tronco',5,.022)
         radius=R.uniform(.92,1.36)
-        for k in range(55):
+        for k in range(110):
             t=R.uniform(0,2*pi); h=R.uniform(-1,1); si=(1-h*h)**.5
             direction=Vector((si*cos(t),si*sin(t),h))
             p=center+direction*radius*R.uniform(.44,1.03)
-            v=Vector((R.uniform(-1,1),R.uniform(-1,1),R.uniform(-.4,1))).normalized() * R.uniform(.17,.47)
-            u=v.orthogonal().normalized()*R.uniform(.15,.40)
+            v=Vector((R.uniform(-1,1),R.uniform(-1,1),R.uniform(-.4,1))).normalized() * R.uniform(.09,.31)
+            u=v.orthogonal().normalized()*R.uniform(.09,.29)
             col=tones[min(3,max(0,int(1.35+direction.z*1.05+R.uniform(-.79,1.43))))]
             b.faces([p+v,p+u,p-v,p-u,p+Vector((0,0,.16))],[(0,1,4),(1,2,4),(2,3,4),(3,0,4)],col)
     return b
@@ -411,7 +410,7 @@ def landscape(parent):
         place(treetop,tree_models,trees,'Plátano de sombra',i,x,y,BASE,R.random()*2*pi,sz)
     b=Mesh()
     for xx,yy,count,angle in [(-47,80,24,.04),(-42,87,21,.04),(-38,96,17,.04),(-30,102,15,.04),
-                              (-28,-83,26,0),(9,-90,14,.28),(-43,-92,17,.27),(-60,-106,15,.34),
+                              (-28,-83,26,0),(11,-94,14,.20),(-42,-98,19,.27),(-61,-106,14,.30),
                               (134,14,14,1.1),(142,8,13,1.1)]:
         c=cos(angle);s=sin(angle)
         b.box(xx+c*count*1.28,yy+s*count*1.28,BASE+.026,count*2.56+3,6.5,.04,'Garaje',angle)
@@ -428,7 +427,7 @@ def landscape(parent):
             for j in range(0,int(l)-1,8):
                 side=R.choice([-1,1])
                 u=j+R.uniform(1,6)
-                if R.random()<.4:
+                if R.random()<.4 and i!=4:
                     r=side*w*.25
                     car(x+u*c-r*s,y+u*s+r*c,ang+pi*(side>0))
                 for side in [-1,1]:
@@ -439,8 +438,31 @@ def landscape(parent):
                         b.stick((tx,ty,0),(tx,ty,6.9),.088,'Forja',6,.056)
                         b.stick((tx,ty,6.9),(tx+s*side*1.25,ty-c*side*1.25,7.36),.055,'Acero')
                         b.box(tx+s*side*1.25,ty-c*side*1.25,7.33,.59,.30,.13,'Acero',ang+pi/2)
-                    if R.random()<.88 and abs(tx)>80 or ty>73 or ty<-80:
+                    if R.random()<.88 and (abs(tx)>80 or ty>73 or ty<-80):
                         tree(tx+.5,ty+.6,R.uniform(.91,1.77))
+    # Interior de la antigua explanada que se ve tras el lateral cubierto.
+    for i in range(6):
+        for j in range(13-i):
+            x=10+2.57*j; y=80+i*8.3+.11*x
+            b.box(x,y,BASE+.023,2.6,5.6,.04,'Garaje')
+            if R.random()<.65:
+                car(x,y,pi*.5+R.uniform(-.065,.065))
+    for i in range(12):
+        tree(-56+i*8.5,72.6+R.uniform(-.9,.9),R.uniform(.91,1.32))
+    for i in range(15):
+        tree(-67+R.uniform(-.6,.6),65+4.5*i,R.uniform(.85,1.15))
+    for x in (-72.,-66.,-60.,-54.,-45.,-32.5,-23.,-16.,-8.,4.,12.,21.,33.,40.,49.,58.,65.,74.):
+        if 5<abs(x)<51 and x<0: continue
+        tree(x,-76.+.0018*x*x,R.uniform(.94,1.3))
+    # Murete, puertas y aceras. Se deja libre el acceso a Preferència.
+    for x0,x1 in [(-54,-34.2),(-26.5,-6.5),(6.5,51)]:
+        b.box((x0+x1)/2,65,.17,x1-x0,.21,.69,'Piedra')
+        for z in (.6,1.39): b.box((x0+x1)/2,65,z,x1-x0,.05,.05,'Acero')
+        for j in range(int((x1-x0)/.37)):
+            b.box(x0+j*.37,65,.966,.046,.046,.91,'Forja')
+    for i in range(18):
+        x=-53.9+i*6.05
+        b.box(x,61.7,-.148,.012,5.7,.055,'Garaje')
     for j in range(90):
         x,y=R.uniform(-240,245),R.uniform(-230,201)
         if 128<hypot(x,y)<195: tree(x,y,R.uniform(1.1,2.25))
@@ -450,11 +472,11 @@ def landscape(parent):
 def horizon(parent):
     b=Mesh()
     for ring in range(3):
-        r=710+260*ring
+        r=580+164*ring
         verts=[]; fs=[]
         for k in range(301):
             a=k*pi/150
-            h=16+(max(.0,-cos(a+.41))**2)*(112+ring*43)
+            h=16+(max(.0,-cos(a+.41))**2)*(75+ring*26)
             h+=8*sin(6*a+ring)+11*sin(10*a+ring)+5*cos(27*a)+R.uniform(-3,3)
             verts.extend([(r*cos(a),r*sin(a),-4),(r*cos(a),r*sin(a),h)])
             if k: fs.append((2*k-2,2*k-1,2*k+1,2*k))

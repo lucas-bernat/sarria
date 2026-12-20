@@ -8,11 +8,11 @@ import time
 
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
-from model import barrio, camaras
+from model import barrio, camaras, acabado
 
 args=argparse.ArgumentParser()
 args.add_argument('--salida',default='Sarria-1997.blend')
-args.add_argument('--partes',default='cesped,tribunas,goles,barrio')
+args.add_argument('--partes',default='cesped,tribunas,goles,barrio,ambiente')
 args.add_argument('--desarrollo',action='store_true',help='Lee módulos no integrados de los worktrees')
 opt=args.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -21,15 +21,16 @@ scene.name='Sarrià · Barcelona 1996–97'
 built=[]
 for part in opt.partes.split(','):
     origin=ROOT/'model'/f'{part}.py'
-    if opt.desarrollo and not origin.exists():
+    if opt.desarrollo and part in ('tribunas','goles','cesped'):
         origin=ROOT/'.worktrees'/part/'model'/f'{part}.py'
-    if part not in ('cesped','tribunas','goles','barrio','detalles'): raise ValueError(part)
-    spec=importlib.util.spec_from_file_location(part,origin)
-    module=importlib.util.module_from_spec(spec); sys.modules[part]=module
+    if part not in ('cesped','tribunas','goles','barrio','ambiente'): raise ValueError(part)
+    spec=importlib.util.spec_from_file_location('model.'+part,origin)
+    module=importlib.util.module_from_spec(spec); sys.modules['model.'+part]=module
     spec.loader.exec_module(module)
     t=time.monotonic(); module.build(); built.append(part)
     print('Maqueta:',part,round(time.monotonic()-t,2),'s',flush=True)
 camaras.build()
+acabado.build()
 scene['Coordenadas']='Metros. Centro del campo (0,0,0). Gol Nord −X, Gol Sud +X, visera +Y. Norte de cuadrícula ≈ (−0,663, 0,749, 0).'
 scene['Versión']='Maqueta de estudio 01  ·  1996/97'
 scene['Base cartográfica']='ICGC, vuelo del 1 de junio de 1994. ETRS89 UTM 31 N. Centro del césped ≈ (427538.5, 4582779) m.'
