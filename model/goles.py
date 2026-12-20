@@ -7,15 +7,22 @@ Fuentes de forma y proporciones (las fotografías no forman parte de la escena):
   Vistas espanyol040624a, 110724c, 210615e, 170118d y 170118e.
 * RTVE, https://img.rtve.es/imagenes/ultimo-partido-oficial-estadio-sarria/1594235427561.jpg
 
+* Captura cenital y foto oblicua aportadas por el usuario. Siete accesos en
+  Mitre alineados con el campo. Los anuncios se contrastan con las vistas de
+  despedida 170118d/e, que muestran DANI sobre las bocas y Buckler en el Sur.
+
 El número de filas, las curvas de enlace, alturas, ubicación de las torres y
 circulaciones interiores son aproximaciones. Los rótulos son interpretaciones
 tipográficas de anuncios visibles en las fotografías, sin texturas de archivo.
 """
 from collections import defaultdict
+from pathlib import Path
 from math import cos, sin, pi, sqrt, ceil
 import bpy
 from mathutils import Matrix, Vector
 
+
+ATLAS = Path(__file__).resolve().parents[1] / 'assets' / 'pintura-goles-97.jpg'
 
 def _rgb(s):
     def lin(c):
@@ -59,7 +66,25 @@ def _palette():
             nt.links.new(bump.outputs[0], p.inputs['Normal'])
         return m
 
+    ink=mk('Cartelería impresa', 'F0ECDE', .61)
+    source=bpy.data.images.load(str(ATLAS),check_existing=True)
+    source.pack()
+    source.filepath='//assets/'+ATLAS.name
+    nodes=ink.node_tree.nodes
+    tex=nodes.new('ShaderNodeTexImage')
+    tex.image=source
+    tex.extension='EXTEND'
+    tex.location=(-575,265)
+    ink.node_tree.links.new(tex.outputs['Color'],nodes['Principled BSDF'].inputs['Base Color'])
+    fabrics={}
+    for key,tone in [('mar','1C5091'),('sal','D8DBD4'),('groc','E6B93A'),('roig','AF2124')]:
+        m=mk('Lona · '+key,tone,.86)
+        shader=m.node_tree.nodes['Principled BSDF']
+        shader.inputs['Sheen Weight'].default_value=.28
+        shader.inputs['Subsurface Weight'].default_value=.045
+        fabrics[key]=m
     return {
+        'print':ink, **fabrics,
         'slab': mk('Hormigón visto', 'AAA59B', .9, weather=True),
         'step': mk('Peldaño', 'BEB9AB', .86, weather=True),
         'stone': mk('Cemento gastado', 'B6B2A6', .88, weather=True),
@@ -72,7 +97,16 @@ def _palette():
         'beam': mk('Cerrajería', '48555B', .58, .44),
         'back': mk('Pizarra', '242B32', .58, .23),
         'dark': mk('Lamas', '10161D', .57, .18),
-        'glass': mk('Cristal de cabina', '293F4A', .18, .48),
+        'glass': mk('Cristal de cabina', '22343E', .13, .54),
+        'jamb': mk('Cemento en umbría', '77756D', .91, weather=True),
+        'basement': mk('Fábrica bajo grada', '4C4A44', .94, weather=True),
+        'seal': mk('Goma de estanqueidad', '272929', .79),
+        'bulb': mk('Lámpara de vidrio', 'E6E4D1', .17, .24),
+        'alum': mk('Reflector parabólico', 'B1B8BB', .28, .74),
+        'amber': mk('Cristal de matriz', '504630', .36, .28),
+        'enamel': mk('Esmalte granate', '992222', .56),
+        'cream': mk('Pintura de imprenta', 'E9DDAE', .68),
+        'ochre': mk('Cerámica de cubierta', '9D6C56', .89, weather=True),
         'lamp': mk('Reflector plateado', 'E0E4DB', .29, .36),
         'blue': mk('Azul de club', '21558E', .62),
         'indigo': mk('Azul marino', '153864', .63),
@@ -98,6 +132,7 @@ class _Batch:
         self.m = []
         self.channels = {}
         self.smooth_ids = []
+        self.prints = {}
 
     def part(self, mat, points, faces):
         i = len(self.v)
@@ -115,6 +150,26 @@ class _Batch:
         a, b, c = (v * (.5 * d) for v, d in zip(axes, size))
         ring = (p-a-b, p+a-b, p+a+b, p-a+b)
         self.prism(mat, [x-c for x in ring], [x+c for x in ring])
+
+    def sign(self, cell, pos, size, axes, back='steel'):
+        # El anverso del cajón metálico comparte vértices con el bastidor.
+        self.box(back,pos,size,axes)
+        face=len(self.f)-5
+        self.m[face]=self.channels.setdefault('print',len(self.channels))
+        if cell<14:
+            x,y=(cell%4)*1024+12,(cell//4)*512+6
+            w,h=1000,500
+        else:
+            x,y=((cell-14)%2)*2048+16,2048+((cell-14)//2)*256+8
+            w,h=2016,240
+        self.prints[face]=[(u/4096,1-v/2560) for u,v in ((x,y+h),(x+w,y+h),(x+w,y),(x,y))]
+
+    def foot(self, p, size=.071):
+        self.rod('beam',p-UP*.018,p+UP*.012,size,8)
+        self.rod('steel',p+UP*.012,p+UP*.048,size*.63,8)
+        for sign in (-1,1):
+            bolt=p+Y_AXIS*(size*.81*sign)
+            self.rod('steel',bolt+UP*.011,bolt+UP*.027,.010,6)
 
     def rod(self, mat, p0, p1, r, n=7, r_end=None):
         p0, p1 = V(p0), V(p1)
@@ -177,6 +232,11 @@ class _Batch:
             for i in self.smooth_ids:
                 smooth[i] = True
             data.polygons.foreach_set('use_smooth', smooth)
+        if self.prints:
+            uv=data.uv_layers.new(name='Cartelería 1997',do_init=False)
+            for face,coords in self.prints.items():
+                for j,point in zip(data.polygons[face].loop_indices,coords):
+                    uv.data[j].uv=point
         data.update()
         ob = bpy.data.objects.new(name, data)
         collection.objects.link(ob)
@@ -230,21 +290,26 @@ class _End:
         self.depth = self.back - 57.4
         # Landings consume actual horizontal distance, not an additional riser.
         self.n = 44 if self.south else 34
-        self.passes = {15: 1.18, 27: 1.35, 36: .98} if self.south else {12: .92, 27: .86}
+        self.passes = {15: 1.18, 27: 1.35, 36: .98} if self.south else {12: 1.04, 27: .73}
         self.width = (self.depth - sum(self.passes.values())) / self.n
         self.rise = .276 if self.south else .248
         self.portals = ([(9, 16, c) for c in (-29, -11.5, 11.5, 29)] +
                         [(23, 30, c) for c in (-30, -19.5, -9, 9, 19.5, 30)]) if self.south else [
-                            (11, 19, c) for c in (-30, -20, -10, 0, 10, 20, 30)]
+                            (12, 22, 11.05 * i) for i in range(-3, 4)]
+        self.half = .94 if self.south else 1.49
+        self.shoulder = 35.1
         self.a = [-34.6, -24.1, -14.4, 14.4, 24.1, 34.6] if self.south else [
-            -34.3, -24.6, -14.9, -4.9, 4.9, 14.9, 24.6, 34.3]
+            -27.625, -16.575, -5.525, 5.525, 16.575, 27.625]
         self.steps = [self.d(i) for i in range(self.n+1)]
         self.breaks = {*_range(-37.5, 37.5, 50)}
         for _,_,q in self.portals:
-            self.breaks.update((q-.83,q+.83))
+            self.breaks.update((q-self.half, q+self.half))
+        if not self.south:
+            for side in (-1, 1):
+                self.breaks.update(side*x for x in _range(self.shoulder,37.5,16))
         for q in self.a:
             self.breaks.update((q-.44,q+.44))
-        self.breaks = sorted(self.breaks)
+        self.breaks = sorted(set(round(x,6) for x in self.breaks))
         self.top = self.z(self.n-1)
 
     def z(self, i):
@@ -260,12 +325,41 @@ class _End:
         f = d / self.depth
         u = 1-t
         x0 = 54.8 + 2.6*(1-t*t)
-        y3 = (54.5 if q<0 else 53.0) if self.south else (51.65 if q<0 else 50.8)
-        y1 = 31.3 if self.south else 24.7
-        x2 = 80 if self.south else 70.7
+        if not self.south:
+            # Mitre: una bóveda rebajada con dos cuartos de elipse en los
+            # encuentros. En los siete cortes dX/dd = -1 y dY/dd = 0.
+            if abs(q) <= self.shoulder:
+                return V((-(x0+d), q, z))
+            side = -1 if q<0 else 1
+            phi = (abs(q)-self.shoulder)/(37.5-self.shoulder)*pi/2
+            rx = self.back - 54.8 - 2.6*(self.shoulder/37.5)**2
+            ry = (51.65 if q<0 else 50.8) - self.shoulder
+            xb = 54.8 + rx*cos(phi)
+            yb = side*(self.shoulder+ry*sin(phi))
+            return V((-(x0+(xb-x0)*f), q+(yb-q)*f, z))
+        y3 = 54.5 if q<0 else 53.0
+        y1 = 31.3
+        x2 = 80
         xb = (u**3+3*u*u*t)*self.back+3*u*t*t*x2+t**3*54.8
         yb = (3*u*u*t*y1+(3*u*t*t+t**3)*y3) * (-1 if q<0 else 1)
         return V((self.s*(x0+(xb-x0)*f), q+(yb-q)*f, z))
+
+    def divide(self, a, b, depth, count):
+        # Medir la longitud del arco real, también en los dos retornos de esquina.
+        if self.south or (abs(a)<=self.shoulder and abs(b)<=self.shoulder):
+            return _range(a,b,count)
+        import bisect
+        stations = _range(a,b,200)
+        samples = [self.p(v,depth,0) for v in stations]
+        distances = [0.]
+        for p,q in zip(samples,samples[1:]):
+            distances.append(distances[-1] + (q-p).length)
+        values = [a]
+        for d in _range(0,distances[-1],count)[1:-1]:
+            k = bisect.bisect_left(distances,d)
+            t = (d-distances[k-1])/(distances[k]-distances[k-1])
+            values.append(stations[k-1]*(1-t) + stations[k]*t)
+        return values+[b]
 
     def patch(self, batch, mat, a, b, d0, d1, z0, z1, h):
         ring=[self.p(a,d0,z0), self.p(a,d1,z1), self.p(b,d1,z1), self.p(b,d0,z0)]
@@ -286,9 +380,11 @@ class _End:
         g=self.parts['Barandillas y quitamiedos']
         span=(self.p(a,d,0)-self.p(b,d,0)).length
         n=max(1, ceil(span/spacing))
-        pts=[self.p(q,d,z) for q in _range(a,b,n)]
+        pts=[self.p(q,d,z) for q in self.divide(a,b,d,n)]
         for p in pts:
+            g.foot(p)
             g.rod(mat,p,p+UP*height,.033)
+            g.rod(mat,p+UP*(height-.06),p+UP*(height+.015),.042,7)
         for i in range(bars):
             zv=height*(1-i/bars)
             _line([p+UP*zv for p in pts],g,mat,.039 if i==0 else .021)
@@ -306,7 +402,7 @@ class _End:
             path=any(abs(q-c)<.44 for c in self.a)
             self.patch(steps,'slab',a,b,.002,.21,.6,.6,.73)
             for i in range(self.n):
-                if any(lo<=i<hi and abs(q-center)<.83 for lo,hi,center in self.portals):
+                if any(lo<=i<hi and abs(q-center)<self.half for lo,hi,center in self.portals):
                     continue
                 if self.south and i>=34 and -10.5<q<4.5:
                     continue
@@ -318,7 +414,7 @@ class _End:
                     self.patch(details,'stone',a,b,d0,d0+.04,z+.002,z+.002,.04)
                 if path and i>0:
                     self.patch(details,'slab',a,b,d0-.5*self.width,d0,z-.5*(z-self.z(i-1)),z-.5*(z-self.z(i-1)),.16)
-                if not path and b-a>.12:
+                if not path and b-a>.05:
                     self.patch(details,'lip',a,b,d0-.009,d0+.047,z+.002,z+.002,.032)
                     self.patch(details,'stain',a,b,d0-.003,d0+.009,z-.032,z-.032,.025)
             if self.south and -10.5<q<4.5:
@@ -326,12 +422,14 @@ class _End:
             self.patch(steps, 'slab',a,b,self.depth-.2,self.depth-.001,self.top+.49,self.top+.49,.56)
             self.patch(steps, 'lip',a,b,self.depth-.245,self.depth+.05,self.top+.53,self.top+.53,.07)
         # Radial tubular handrails interrupt the banks but leave the aisles open.
-        for q in self.a:
-            for idx in range(0,self.n,5):
+        radial = self.a[:] if self.south else self.a + [-36.55, -35.55, 35.55, 36.55]
+        for q in radial:
+            corner = not self.south and abs(q) > self.shoulder
+            for idx in range(7 if corner else 0,self.n,5):
                 end=min(idx+4,self.n-1)
                 if end<=idx:
                     continue
-                left=q+.46
+                left=q if corner else q+.46
                 a=self.p(left,self.d(idx)+.13,self.z(idx))
                 b=self.p(left,self.d(end)+.13,self.z(end))
                 rail=self.parts['Pasamanos de escalera']
@@ -340,7 +438,7 @@ class _End:
         self.rail(-37.5,37.5,self.depth-.1,self.top+.49,.66,2,'beam',2.6)
         for i in self.passes:
             stops=sorted([(-37.5,-37.5),(37.5,37.5)]+[(x-.56,x+.56) for x in self.a]+
-                         [(q-.88,q+.88) for lo,hi,q in self.portals if lo<=i<hi]+
+                         [(q-self.half-.13,q+self.half+.13) for lo,hi,q in self.portals if lo<=i<hi]+
                          ([(-10.6,4.6)] if self.south and i>=34 else []))
             for (_,lo),(hi,_) in zip(stops,stops[1:]):
                 if hi-lo>.24:
@@ -357,41 +455,118 @@ class _End:
                     self.rail(a+.6,b-.6,self.d(i)+.12,self.z(i),.96,2,'steel',2.25)
 
     def tunnels(self):
-        g=self.parts['Vomitorios · bocas y pasos']
-        rail=self.parts['Barandillas y quitamiedos']
-        for lo,hi,q in self.portals:
-            a,b=q-.83,q+.83
+        """Pasos abiertos. La primera huella da a un tramo de escalera bajo la losa."""
+        for idx,(lo,hi,q) in enumerate(self.portals):
+            # Las mallas separadas permiten aislar cada sección o medir su gálibo.
+            g=self.parts['Boca %02d · paso bajo grada' % (idx+1)]
+            a,b=q-self.half,q+self.half
             d0,d1=self.d(lo),self.d(hi)
             z0=self.z(lo-1)
-            # A return wall screens the dog-leg descent under the bank.
-            t=min(self.depth-.69,d1+2.3)
-            self.patch(g,'slab',a-.08,b+.08,t,t+.18,self.z(hi)+.1,self.z(hi)+.1,(0,0))
-            self.patch(g,'stain',a,b,t-.04,t,self.z(hi)-.08,self.z(hi)-.08,(0,0))
-            # Exits descend away from pitch towards an undercroft.
-            dest=self.top*.5-.13 if lo>20 else .02
-            steps=ceil((z0-dest)/.176)
-            dd=min(.30,(t-d0-.62)/steps)
-            for j in range(steps):
-                z=z0-(z0-dest)*j/steps
-                self.patch(g,'slab',a,b,d0+j*dd,d0+(j+1)*dd,z,z,.31)
-            self.patch(g,'slab',a,b,d0+steps*dd,t,dest,dest,.22)
-            for side in (a,b):
-                self.patch(g,'slab',side-.074,side+.074,d0,d1,self.z(lo)+.06,self.z(hi)+.13,(z0-.4,0))
-                p=self.p(side,d0,z0)
-                r=self.p(side,d1,self.z(hi))
-                rail.rod('paint',p,p+UP*1.03,.034)
-                rail.rod('paint',r,r+UP*1.03,.034)
-                for h in (.5,1.03):
-                    rail.rod('paint',p+UP*h,r+UP*h,.032)
-            h=self.z(hi)
-            self.patch(g,'slab',a-.13,b+.13,d1-.3,d1+.07,h+.75,h+.75,1.2)
-            self.rail(a,b,d1,h+.74,.41,1,'paint')
-            p=self.p(q,d1-.38,h+.21)
-            right=(self.p(b,d1,0)-self.p(a,d1,0)).normalized()*(-self.s)
-            normal=right.cross(UP)
+            span=d1-d0
+            ref=self.p(q,d0,0)
+            def point(y,d,z):
+                if self.south:
+                    return self.p(y,d0+d,z)
+                return V((ref.x-d,y,z))
+
+            def wall(mat,left,right,start,stop,low,high):
+                def face(z):
+                    v0,v1=z if isinstance(z,tuple) else (z,z)
+                    ring=[point(left,start,v0), point(left,stop,v1),
+                          point(right,stop,v1), point(right,start,v0)]
+                    return ring if self.south else ring[::-1]
+                g.prism(mat,face(low),face(high))
+
+            # La anchura libre de Mitre es de 2,66 m. El frente tiene un dintel
+            # de hormigón y una losa que cubre el tramo de bajada a la galería.
+            mouth=1.46 if not self.south else min(1.45,.31*span)
+            ceil_z=self.z(hi)-.252
+            top=ceil_z+.24
+            thick=.135 if self.south else .16
+            stop=span+2.85
+            dest=self.top*.5-.13 if lo>20 else .025
+            n=max(1,ceil((z0-dest)/.175))
+            tread=min(.30,(stop-1.48)/n)
+            rise=(z0-dest)/n
+            begin=.34
+            last=begin+n*tread
+            wall('stone',a,b,-.26,begin,z0-.28,z0-.009)
+            for j in range(n):
+                h=z0-(j+1)*rise
+                d=begin+j*tread
+                wall('jamb',a,b,d,d+tread,h-.24,h)
+                wall('stain',a,b,d-.007,d+.042,h-.029,h+.001)
+            wall('basement',a,b,last,stop+.1,dest-.28,dest-.004)
+
             if not self.south:
-                g.box('white',p,(2.67,.93,.09),_axes(normal))
-                self.text('DANI','red',p+normal*.05,normal,1.8,.53,True)
+                wall('basement',a-1.26,b+1.26,stop+.68,stop+.85,dest-.22,ceil_z+.14)
+            # Retorno situado detrás del último peldaño. Una pared se interrumpe
+            # antes de llegar a él para dejar el desembarco lateral en recodo.
+            wall('basement',a-.03,b+.03,stop,stop+.19,dest-.16,top+.14)
+            # El codo de la galería evita vistas directas al exterior.
+            v=a-.94 if idx%2==0 else b+.94
+            wall('basement',v-.10,v+.10,stop-2.05,stop+.78,dest-.12,ceil_z+.13)
+            wall('basement',min(v,q),max(v,q),stop-1.37,stop+.2,dest-.19,dest-.009)
+            wall('basement',min(v,q),max(v,q),stop-1.42,stop+.2,ceil_z,ceil_z+.17)
+            wall('slab',a-.05,b+.05,mouth,span+.32,ceil_z,top)
+            wall('jamb',a+.03,b-.03,mouth+.14,span+.31,ceil_z-.026,ceil_z+.015)
+            wall('basement',a,b,span+.3,stop+.04,ceil_z,ceil_z+.15)
+            wall('slab',a-.05,b+.05,mouth-.053,mouth+.16,ceil_z-.055,top+.81)
+            wall('lip',a-.09,b+.09,mouth-.10,mouth+.22,top+.78,top+.87)
+            # A plano de paso las dos jambas son verticales, y los pretiles
+            # exteriores terminan a la altura de la primera huella.
+            for side,sgn in ((a,1),(b,-1)):
+                left,right=sorted((side-sgn*.041,side+sgn*thick))
+                end=stop-1.33 if (idx%2==0)==(sgn>0) else stop
+                wall('slab',left,right,-.19,mouth+.10,(z0-.40,dest-.08),(z0+.06,z0+1.14))
+                wall('lip',left-.012,right+.012,-.18,mouth+.07,
+                     (z0+.052,z0+1.13),(z0+.114,z0+1.192))
+                wall('slab',left,right,mouth-.04,span+.32,dest-.1,top)
+                wall('basement',left,right,span+.29,end,dest-.12,ceil_z)
+                # Un pequeño retranqueo deja a la vista el espesor del jambaje.
+                inner=side+sgn*thick
+                k,l=sorted((inner,inner+sgn*.019))
+                wall('jamb',k,l,mouth+.16,span+.3,dest-.1,ceil_z)
+                wall('lip',left-.01,right+.01,mouth-.068,mouth+.033,z0-.32,top+.02)
+                # Quitamiedos de coronación y pasamanos descendente independiente.
+                edge=side+sgn*.046
+                rail0=point(edge,mouth+.094,top+.73)
+                rail1=point(edge,span-.06,top+.73)
+                g.rod('paint',rail0,rail1,.035)
+                g.rod('paint',rail1-UP*.758,rail1,.035)
+                g.rod('steel',rail0-UP*.33,rail1-UP*.33,.024)
+                p=point(edge,-.07,z0+.10)
+                h=point(edge,mouth,z0+1.19)
+                g.rod('paint',p,p+UP*.73,.033)
+                g.rod('paint',p+UP*.73,h+UP*.73,.033)
+                low=side+sgn*(thick+.092)
+                floor=point(low,.055,z0-.005)
+                g.rod('beam',floor,floor+UP*.935,.026)
+                trace=[point(low,d,h+.935) for d,h in ((.055,z0),(begin,z0),
+                        (last,dest),(stop-1.32,dest))]
+                _line(trace,g,'steel',.031,8)
+                for j in range(1,n,4):
+                    p=point(low,begin+(j-.5)*tread,z0-j*rise)
+                    g.rod('beam',p,p+UP*(.935+.5*rise),.023)
+            # Dintel y placa esmaltada apoyada sobre dos pletinas del pretil.
+            p0,p1=point(a,mouth-.052,top+.308),point(b,mouth-.052,top+.308)
+            edge=(p1-p0).normalized()*(-self.s)
+            normal=edge.cross(UP)
+            mid=(p0+p1)*.5
+            w=(p1-p0).length+.21
+            axes=_axes(normal)
+            g.box('beam',mid+normal*.045,(w,.912,.11),axes)
+            g.sign(13,mid+normal*.109,(w-.044,.876,.04),axes,'paint')
+            for f in (-1,1):
+                for h in (-.338,.338):
+                    stud=mid+edge*(f*(w/2-.115))+UP*h+normal*.126
+                    g.rod('steel',stud,stud+normal*.027,.019,6)
+            # Soportes bajo el voladizo y luminaria estanca sobre el desembarco.
+            for t in (mouth+.24,span-.11):
+                wall('jamb',a+.05,b-.05,t,t+.14,ceil_z-.087,ceil_z+.015)
+            f=point(q,span+.50,ceil_z-.038)
+            g.box('beam',f,(1.04,.087,.226),axes)
+            g.box('lamp',f-UP*.057,(.96,.046,.164),axes)
 
     def structure(self):
         g=self.parts['Pórticos y vigas']
@@ -399,7 +574,8 @@ class _End:
         sign=self.s
         # Rib lines avoid the voids for terrace exits.
         spans = ([-37.5,-33,-27,-23,-16,-13.1,-6.2,0,6.2,13.1,16,23,27,33,37.5]
-                 if self.south else [-37.5,-33,-27,-23,-17,-13,-7,-3,3,7,13,17,23,27,33,37.5])
+                 if self.south else [-37.5,-36.95,-36.35,-35.75,-35.1,-29.5,-25,-19,-14.1,
+                                     -8.1,-3.2,3.2,8.1,14.1,19,25,29.5,35.1,35.75,36.35,36.95,37.5])
         for q in spans:
             p=lambda t,z : self.p(q,self.depth*t,z)
             g.girder('slab',p(.025,.06),p(1,self.top-.65),.39,.64)
@@ -412,6 +588,8 @@ class _End:
             g.girder('slab',p(.53,self.top*.5-.44),p(.98,self.top*.5-.44),.32,.44)
         for i,(a,b) in enumerate(zip(spans,spans[1:])):
             for frac,z in ((.936,self.top-.90),(.56,self.top*.53-.53),(.94,self.top*.5-.4)):
+                if frac==.56 and any(a<q<b for _,_,q in self.portals):
+                    continue
                 g.girder('slab',self.p(a,self.depth*frac,z),self.p(b,self.depth*frac,z),.34,.56)
             self.patch(g,'slab',a,b,self.depth*.91,self.depth*.984,self.top*.5-.13,self.top*.5-.13,.22)
             # Dark passage openings, light metal fences and gates.
@@ -422,7 +600,7 @@ class _End:
             axis=(v,UP,v.cross(UP))
             mid=(left+right)*.5
             outside=axis[2]*sign
-            access=not self.south and i in (2,6,11)
+            access=not self.south and i in (5,9,15)
             if self.south and i not in (0,1,12,13):
                 h.girder('slab',left+UP*.22,right+UP*.22,.29,.44)
                 for t in _range(.07,.93,int(w/.28)):
@@ -435,7 +613,7 @@ class _End:
                 h.box('beam',mid+UP*2.93,(w,.22,.4),axis)
                 h.box('brick',mid+UP*3.54,(w,1.03,.21),axis)
                 h.box('blue',mid+UP*3.55+outside*.14,(1.31,.83,.12),axis)
-                self.text({2:'15',6:'17',11:'19'}[i],'white',mid+UP*3.55+outside*.21,outside,.88,.56)
+                self.text({5:'15',9:'17',15:'19'}[i],'white',mid+UP*3.55+outside*.21,outside,.88,.56)
                 for t in _range(.05,.95,18):
                     r=left.lerp(right,t)+outside*.092
                     h.rod('indigo',r,r+UP*2.8,.023,4)
@@ -460,60 +638,145 @@ class _End:
             for pt in pts:
                 h.rod('paint',pt-UP*.96,pt,.031)
 
+    def flag(self, base, i, senyera=False):
+        """Tela bajo su peso. Las jarcias van a dos ojos y un herraje inferior."""
+        g=self.parts['Banderas y drizas']
+        p=base+UP*(7.68+.17*sin(i))
+        g.rod('steel',base-UP*.36,p+UP*.25,.058,9,.033)
+        g.rod('gold',p+UP*.25,p+UP*.35,.053,8,.027)
+        wind=V((.33,.944,0)).normalized()
+        normal=UP.cross(wind)
+        for dz in (0,-1.25):
+            g.rod('paint',p+UP*dz,p+UP*dz+wind*.094,.015)
+        g.rod('paint',p+wind*.075,base+wind*.05,.007,5)
+        g.rod('beam',base+UP*.3,base+UP*.83,.077)
+        nu,nv=38,18
+        pts=[]
+        start=len(g.v)
+        for j in range(nv+1):
+            v=j/nv
+            for k in range(nu+1):
+                t=k/nu
+                fold=.136*sin(8.7*t+2.15*v+i)+.061*sin(19*t-2.1*v+i*.83)
+                hem=.021*sin(37*t+13*v+i)
+                reach=t*(2.01+.11*cos(i))*(1-.065*v)
+                droop=(.39+.15*sin(i*.73))*t**1.24
+                shape=(.72+.28*v)*t**.51
+                pts.append(p+wind*(.081+reach)+normal*shape*(fold+hem)
+                           -UP*(v*1.25+droop+shape*.075*sin(7*t+i+v)))
+        g.v.extend(pts)
+        for j in range(nv):
+            mat=('roig' if (j//2)%2 else 'groc') if senyera else ('mar' if (j//6)%2==0 else 'sal')
+            for k in range(nu):
+                a=start+j*(nu+1)+k
+                g.smooth_ids.append(len(g.f))
+                g.f.append((a,a+1,a+nu+2,a+nu+1))
+                g.m.append(g.channels.setdefault(mat,len(g.channels)))
+        _line([pts[j*(nu+1)] for j in range(nv+1)],g,'sal',.013,5)
+        _line(pts[-nu-1:],g,'sal',.005,4)
+
     def north_panels(self):
         g=self.parts['Bastidores de publicidad']
-        # The large elevated strip over General Mitre is absent on Gol Sud.
-        names=[('Coca-Cola','red','white'),('RCD ESPANYOL','blue','white'),
-               ('CAIXA DE SABADELL','white','blue'),('VIATGES','indigo','white'),
-               ('CAVA','white','red'),('CAFÈ SAULA','red','white'),
-               ('IBERIA','white','red'),('Casademont','indigo','white'),
-               ('PUMA','back','white'),('MoviStar','green','white'),
-               ('SANTA LUCÍA','yellow','red'),('Ferrex','white','red'),
-               ('CEVASA','white','blue'),('DANI','white','red')]
-        pnts=_range(-36.7,36.7,len(names))
+        # En la vista de 1997, entre Iberia y Puma queda un segundo marcador.
+        # El último cartel (Dani) es aproximadamente una vez y media más ancho.
+        positions=self.divide(-37.43,37.43,self.depth-.11,29)
+        pnts=positions[:27:2]+[positions[-1]]
         for i,(a,b) in enumerate(zip(pnts,pnts[1:])):
-            pa=self.p(a,self.depth-.11,self.top+3.05)
-            pb=self.p(b,self.depth-.11,self.top+3.05)
+            pa=self.p(a,self.depth-.11,self.top+3.16)
+            pb=self.p(b,self.depth-.11,self.top+3.16)
             mid=(pa+pb)*.5
             w=(pb-pa).length
             normal=(pb-pa).normalized().cross(UP)
             axes=_axes(normal)
-            label,bg,ink=names[i]
-            g.box(bg,mid,(w-.08,2.92,.16),axes)
-            for dz in (-1.5,1.5):
-                g.box('beam',mid+UP*dz,(w,.105,.24),axes)
-            for t in (.01,.5):
-                p=pa.lerp(pb,t)-normal*.13
-                g.box('beam',p-UP*1.35,(.11,5.9,.14),axes)
-                g.rod('beam',p-UP*3-normal*.82,p+UP*1.42,.043)
-            # Painted graphics vary in weight, line count and placement.
-            if i==5:
-                self.text('CAFÈ',ink,mid+normal*.092+UP*.67,normal,w*.43,.68)
-                self.text('Saula',ink,mid+normal*.092-UP*.36,normal,w*.77,1.3,True)
-            elif i==4:
-                self.text('CAVA',ink,mid+normal*.092,normal,w*.68,1.20)
-            elif i==12:
-                self.text(label,ink,mid+normal*.092+UP*.32,normal,w*.76,.84)
-                for j in (-.42,-.73):
-                    g.box('blue',mid+normal*.10+UP*j,(w*.58,.074,.018),axes)
+            if i!=7:
+                g.sign(i if i<7 else i-1,mid,(w-.045,2.98,.153),axes)
             else:
-                self.text(label,ink,mid+normal*.092,normal,w*.83,
-                          1.5 if len(label)<9 else .91,i in (0,6,7,9,13))
-            if i in (0,8,13):
-                self.labels[-1].data.offset=.009
-            if i in (2,4,6,10,12):
-                for dz in (-1.24,1.24):
-                    g.box(ink,mid+normal*.082+UP*dz,(w-.26,.075,.018),axes)
-            # Slender empty flagpoles over the northern billboards.
-            if i in (1,3,5,6,7,8,9,11,13):
-                foot=pa-normal*.24-UP*2.6
-                g.rod('steel',foot,foot+UP*8.48,.056,7,.038)
-                g.rod('paint',foot+UP*8.48,foot+UP*8.58,.066,7)
-        # Painted walkway band along the top bank, beneath the sign gantry.
-        for a,b in zip(pnts,pnts[1:]):
+                g.box('back',mid-UP*.536,(w-.045,1.91,.21),axes)
+                g.box('dark',mid-UP*.36+normal*.11,(w-.22,1.22,.044),axes)
+                for j in range(11):
+                    g.box('beam',mid+UP*(.184-.109*j)+normal*.132,(w-.23,.017,.03),axes)
+                self.text('Caixa Tarragona','white',mid-UP*1.208+normal*.11,normal,w*.78,.28)
+                medal=mid+UP*.892
+                g.box('beam',medal-normal*.056,(1.7,1.36,.204),axes)
+                self.badge(g,medal-UP*.149+normal*.062,normal,.632,False)
+            for dz in (-1.533,1.533):
+                g.box('beam',mid+UP*dz,(w,.088,.208),axes)
+            # Cada paño cuenta con canales posteriores y tornillería en las esquinas.
+            for t in (.017,.5,.983):
+                p=pa.lerp(pb,t)-normal*.131
+                g.box('beam',p-UP*.97,(.085,5.11,.117),axes)
+                foot=self.p(a+(b-a)*t,self.depth-.065,self.top-.073)
+                g.rod('beam',foot,p+UP*1.47,.045)
+                g.rod('steel',foot,p-UP*1.07,.037)
+                if i!=7:
+                    for z in (-1.356,1.356):
+                        v=p+UP*z+normal*.205
+                        g.rod('steel',v,v+normal*.015,.022,6)
+            if i in (1,3,4,5,6,8,9,10,11,12,13):
+                self.flag(pa-normal*.132-UP*2.76,i,i in (5,10))
+        # El pretil real sigue la curva incluso detrás de un cartel plano.
+        xs=self.divide(-37.5,37.5,self.depth-.22,104)
+        for a,b in zip(xs,xs[1:]):
             pa=self.p(a,self.depth-.24,self.top+.66)
             pb=self.p(b,self.depth-.24,self.top+.66)
             g.girder('wall',pa,pb,.22,.81)
+        # Dos salidas de ventilación sobre la fila de pasos.
+        for yc in (-11.05,11.05):
+            d=self.d(28)
+            for j in range(4):
+                y=yc+(j-1.5)*1.32
+                p=self.p(y,d-.195,self.z(28)+.118)
+                n=(self.p(y+.3,d,0)-self.p(y-.3,d,0)).normalized().cross(UP)
+                ax=_axes(n)
+                g.box('slab',p,(1.335,.52,.65),ax)
+                g.box('dark',p+n*.326,(1.211,.317,.041),ax)
+                g.box('lip',p+UP*.27,(1.34,.08,.78),ax)
+                for z in (-.083,.028,.13):
+                    g.box('beam',p+n*.36+UP*z,(1.226,.026,.071),ax)
+
+    def badge(self,g,p,n,scale,letters=True):
+        """Escudo de la época, construido con discos y bandas recortadas."""
+        u=UP.cross(n)
+        def v(x,y,d):
+            return p+scale*(u*x+UP*y+n*d)
+        for mat,r,ofs in (('gold',1,.033),('enamel',.946,.045),('gold',.713,.052),('white',.671,.064)):
+            g.rod(mat,p,p+n*(ofs*scale),r*scale,64)
+        sl=(u+UP).normalized()
+        cross=n.cross(sl)
+        for off in (-.523,-.1743,.1743,.523):
+            for j in range(12):
+                y0=off-.088+.176*j/12
+                y1=off-.088+.176*(j+1)/12
+                a,b=(sqrt(.671**2-y*y) for y in (y0,y1))
+                ring=[p+scale*(sl*x+cross*y+n*.063) for x,y in ((-a,y0),(a,y0),(b,y1),(-b,y1))]
+                g.prism('blue',ring,[v+n*.006*scale for v in ring])
+        for side in (-1,1):
+            for j in range(3):
+                a=(j-1)*.046
+                g.rod('cream',v(side*.827,a,.046),v(side*.827,a,.054),.012*scale,7)
+        if letters:
+            for text,sgn,arc in (('RCD ESPANYOL',1,1.29),('DE BARCELONA',-1,1.30)):
+                for a,c in zip(_range(-arc,arc,len(text)-1),text):
+                    if c==' ': continue
+                    label=_caption(self.col,self.mats['cream'],c,v(.829*sin(a),sgn*.829*cos(a),.047),n,.143*scale,.155*scale)
+                    label.rotation_euler=Matrix((u*cos(a)-UP*sgn*sin(a),u*sgn*sin(a)+UP*cos(a),n)).transposed().to_euler()
+                    label.data.offset=.016
+                    self.labels.append(label)
+        # Corona cerrada con casquete, florones, orbe y cruz.
+        for j in range(11):
+            y=1.005+j*.041
+            w=.54+.122*sin(j*pi/9)-.31*(j/10)**4
+            g.box('enamel',v(0,y,.036),(2*w*scale,.043*scale,.055*scale),_axes(n))
+        for m in (-1,-.5,0,.5,1):
+            pts=[v(m*(.486+.21*sin(t*pi)-.42*t*t),.985+.526*t,.087) for t in _range(0,1,12)]
+            _line(pts,g,'gold',.034*scale)
+        for y,w in ((.993,.99),(1.093,1.15),(1.443,.58)):
+            g.box('gold',v(0,y,.074),(w*scale,.052*scale,.058*scale),_axes(n))
+        for j in range(7):
+            g.rod('cream',v((j-3)*.136,1.043,.067),v((j-3)*.136,1.043,.09),.023*scale,8)
+        g.rod('gold',v(0,1.522,.031),v(0,1.522,.1),.088*scale,12)
+        g.box('gold',v(0,1.641,.05),(.041*scale,.266*scale,.042*scale),_axes(n))
+        g.box('gold',v(0,1.674,.05),(.168*scale,.044*scale,.041*scale),_axes(n))
 
     def scoreboard(self):
         g=self.parts['Marcador · tablero y cabina']
@@ -534,48 +797,64 @@ class _End:
         axes=_axes(norm)
         g.box('back',front-norm*.48,(w+.24,h+.26,.93),axes)
         g.box('dark',front,(w,h,.06),axes)
-        for i in range(38):
-            g.box('back',front+UP*(-h/2+.08+(h-.16)*i/37)+norm*.048,(w-.08,.025,.055),axes)
-        for j in range(11):
-            g.box('beam',front+right*((j/10-.5)*w)+norm*.035,(.025,h,.03),axes)
+        # Visualizador de lámparas apagado: 98 módulos cuadrados reemplazables,
+        # cada uno con una matriz 8 × 8 y viseras que recortan el sol de tarde.
+        board=self.parts['Marcador · módulos y lámparas']
+        dx,dy=w/14,h/7
+        for row in range(7):
+            for col in range(14):
+                loc=front+UP*((row-3)*dy)+right*((col-6.5)*dx)
+                board.box('back',loc+norm*.046,(dx-.015,dy-.015,.038),axes)
+                board.box('dark',loc+norm*.07,(dx-.054,dy-.052,.015),axes)
+                for sy in range(8):
+                    line=loc+UP*((sy-3.5)*(dy-.055)/8)
+                    board.box('back',line+UP*.043+norm*.103,(dx-.048,.009,.061),axes)
+                    for sx in range(8):
+                        bulb=line+right*((sx-3.5)*(dx-.060)/8)
+                        board.rod('amber',bulb+norm*.076,bulb+norm*.094,.031,6,.024)
+                for sign in (-1,1):
+                    bolt=loc+right*sign*(dx*.5-.026)+UP*(dy*.5-.034)
+                    board.rod('beam',bolt+norm*.057,bolt+norm*.082,.012,6)
+        for sign in (-1,1):
+            g.box('beam',front+right*sign*(w*.5+.041)+norm*.041,(.082,h+.18,.135),axes)
+            g.box('beam',front+UP*sign*(h*.5+.044)+norm*.048,(w+.22,.092,.163),axes)
         for j in range(9):
             p=front+right*((j/8-.5)*w)-norm*.54
+            leg=p-UP*(h/2+1.12)
             g.box('beam',p-UP*(h/2+.64),(.16,1.46,.2),axes)
+            g.box('steel',leg+UP*.03,(.34,.065,.42),axes)
+            for a in (-1,1):
+                for b in (-1,1):
+                    nut=leg+right*(a*.137)+norm*(b*.165)
+                    g.rod('beam',nut,nut+UP*.092,.021,6)
             g.box('beam',p-norm*.56,(.09,h+.24,.18),axes)
         # Buckler header visible on photographs from June 1997.
         head=front+UP*(h*.5+.85)
         g.box('indigo',head-norm*.3,(w+.24,1.63,.68),axes)
         for t in (-.79,.79):
             g.box('white',head+UP*t+norm*.064,(w+.25,.064,.09),axes)
-        self.text('Buckler','white',head+norm*.062+right*.24,norm,8.7,1.26,True)
+        g.sign(14,head+norm*.048,(w+.12,1.53,.043),axes,'indigo')
         cabin=V((x+.30,-8.93,base+3.98))
         g.box('wall',cabin-norm*2.1,(6.46,7.96,4.2),axes)
         g.box('lip',cabin-norm*2.1+UP*4.03,(6.96,.24,4.95),axes)
         g.box('glass',cabin+UP*2.54+norm*.03,(5.66,1.56,.08),axes)
         for u in _range(-2.83,2.83,5):
             g.box('beam',cabin+UP*2.54+right*u+norm*.11,(.074,1.68,.12),axes)
+            for sign in (-1,1):
+                g.box('seal',cabin+UP*2.54+right*(u+sign*.046)+norm*.077,(.018,1.56,.045),axes)
+        g.box('lip',cabin+UP*1.665+norm*.11,(5.94,.091,.378),axes)
+        for k in range(4):
+            a=cabin+UP*(3.738-.095*k)+norm*.114
+            g.box('stain',a,(6.55,.036,.16),axes)
+        # Canalón, abrazaderas y bajante exterior del cuarto de señales.
+        plumb=cabin+right*3.30-norm*3.69
+        g.rod('steel',plumb-UP*3.93,plumb+UP*4.05,.069,10)
+        for dh in (-3.36,-.18,2.96):
+            g.rod('beam',plumb+UP*dh,plumb+UP*(dh+.056),.081,10)
+        g.girder('steel',plumb+UP*3.94,plumb+UP*3.94-right*6.61,.14,.14)
         for zc in (1.72,3.34):
             g.box('beam',cabin+UP*zc+norm*.1,(5.83,.09,.22),axes)
-        # Simple round striped badge on the recording booth.
-        p=cabin+norm*.01-UP*.55
-        for m,r,ofs in (('gold',1.04,.034),('red',.96,.065),('white',.73,.095)):
-            g.rod(m,p,p+norm*ofs,r,40)
-        for t in (-.47,0,.47):
-            hy=sqrt(.69**2-t*t)
-            sl=(right+UP).normalized()
-            perp=norm.cross(sl)
-            g.box('blue',p+norm*.105+perp*t,(2*hy,.21,.024),(sl,perp,norm))
-        # Radio booth crown above the round badge, in the scale of the reference.
-        for t in (-.54,0,.54):
-            loop=[]
-            for j in range(13):
-                ang=pi*j/12
-                loop.append(p+norm*.08+right*(t+.36*cos(ang))+UP*(1.16+.45*sin(ang)-abs(t)*.27))
-            _line(loop,g,'gold',.053)
-        g.box('red',p+norm*.07+UP*1.025,(1.3,.15,.12),axes)
-        g.box('gold',p+norm*.14+UP*1.10,(1.46,.07,.08),axes)
-        g.box('gold',p+norm*.08+UP*1.75,(.065,.35,.08),axes)
-        g.box('gold',p+norm*.08+UP*1.78,(.19,.062,.08),axes)
+        self.badge(g,cabin+norm*.017-UP*.61,norm,1.133)
         # The aerial shows the roof of the operator room and its service stair.
         for k in range(16):
             g.box('beam',cabin-norm*4.52+UP*(-3.75+k*.51),(.68,.044,.074),axes)
@@ -607,16 +886,14 @@ class _End:
             for j in (-3.65,0,3.65):
                 r=p+_axes(n)[0]*j-n*.11
                 g.rod('beam',r-UP*1.46,r+UP*.56,.042,6)
-            g.box('white' if k in (0,3) else 'indigo',p,(8.3,1.11,.14),_axes(n))
-            self.text(('OPEL','Auto-Reprís','Buckler','DANI')[k],('back','white','white','red')[k],
-                      p+n*.083,n,6.5,.76,True)
+            g.sign((15,16,14,17)[k],p,(8.3,1.11,.14),_axes(n))
 
     def towers(self):
         for side in (-1,1):
             name='Torre · '+('lateral' if side>0 else 'tribuna')
             g=self.parts[name+' · cercha']
             lamps=self.parts[name+' · proyectores']
-            x,y=(72.1,50.8) if self.south else (65.25,48.)
+            x,y=(72.1,50.8) if self.south else (66.75,49.15)
             origin=V((self.s*x,side*y,0))
             forward=(-origin).normalized()
             tangent=UP.cross(forward)
@@ -640,6 +917,14 @@ class _End:
                     g.rod('steel',pt(i,j,z),pt(k,l,top),.038,6)
                     if level%4==0:
                         g.rod('steel',pt(k,l,z),pt(i,j,top),.027,6)
+            # Dos pequeños proyectores auxiliares fijados a la celosía.
+            for side_lamp in (-1,1):
+                elbow=pt(side_lamp,1,z0*.735)
+                end=elbow+tangent*(.56*side_lamp)
+                g.rod('steel',elbow,end,.037)
+                aim=(forward-UP*.73+tangent*side_lamp*.19).normalized()
+                lamps.rod('beam',end-aim*.13,end+aim*.21,.084,10,.183)
+                lamps.rod('lamp',end+aim*.21,end+aim*.238,.164,10)
             # Vertical inspection ladder and safety cradle.
             for t in (-.23,.23):
                 p=origin+t*tangent-forward*.79
@@ -674,8 +959,14 @@ class _End:
                     direction=(forward-UP*(.58-.09*row)+tangent*(i-2.5)*.087).normalized()
                     lamps.rod('beam',loc-direction*.31,loc+direction*.31,.18,14,.393)
                     lamps.rod('steel',loc+direction*.30,loc+direction*.36,.405,14)
-                    lamps.rod('lamp',loc+direction*.36,loc+direction*.375,.355,14)
-                    lamps.rod('white',loc+direction*.374,loc+direction*.392,.115,10)
+                    # Aro de retención, reflector escalonado y lente central.
+                    for k,(depth,r,mat) in enumerate(((.361,.354,'alum'),(.367,.289,'lamp'),(.373,.196,'alum'),(.381,.106,'bulb'))):
+                        lamps.rod(mat,loc+direction*(depth-.009),loc+direction*depth,r,16,r*.95)
+                    for sign in (-1,1):
+                        pivot=loc+tangent*sign*.298
+                        lamps.rod('steel',pivot,pivot-UP*.492,.023,6)
+                        lamps.rod('beam',pivot-tangent*.044,pivot+tangent*.044,.042,7)
+                    lamps.rod('beam',loc-tangent*.316-UP*.491,loc+tangent*.316-UP*.491,.032,6)
                     lamps.box('back',loc-direction*.33,(.34,.28,.19),axis)
 
     def build(self):
