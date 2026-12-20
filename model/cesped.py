@@ -145,11 +145,14 @@ def _grass():
     set_in(micro,'Detail',1.6)
     micro = micro.outputs['Fac']
     blade = mix(blade,micro,.47,-995,310,"Puntas de hoja")
-    # Combine at different scales to maintain the surface at eye level and in aerial shots.
+    # A distinct 6–15 cm scale survives beyond the individual blades without
+    # making the pitch look clouded or resorting to millions of extra faces.
+    nap = noise(9.23,1.5,-1700,2180,"Huellas menudas · hierba aplastada")
+    grain = mix(blade,nap,.46,-945,2010,"Textura a media distancia")
     col = mix(broad, local, .45, -900, 1060, "Variación de color")
-    col = mix(col, blade, .45, -682, 1030, "Detalle fino")
+    col = mix(col, grain, .49, -682, 1030, "Detalle fino")
     col = op("SUBTRACT",col,.50,-687,760,"Media")
-    col = op("MULTIPLY",col,1.09,-480,780,"Relieve tonal")
+    col = op("MULTIPLY",col,1.19,-480,780,"Relieve tonal")
     col = op("ADD",col,.497,-292,822,"Clorofila")
     col = op("ADD", col, stripes, -120, 1020, "Hierba peinada")
     ramp = node("ValToRGB", 147, 987, "Verde mediterráneo")
@@ -180,17 +183,34 @@ def _grass():
     walk = oval(7.7,36.6,12.8,1.42,-1230,-1195,"Tránsito de los suplentes")
     walk = op("MULTIPLY",walk,.36,-314,-1240,"Césped pisado")
     margin = op("ADD",walk,wr.outputs[0],830,-300,"Desgaste lateral",True)
-    # Isolated divots. Low-density noise at 15–40 cm per patch.
-    scars = noise(3.36,1.8,-1690,-1370,"Tepes levantados")
-    scars = op("SUBTRACT",scars,.708,-1380,-1440,"Terrones")
-    scars = op("MULTIPLY",scars,5.5,-1050,-1490,"Tierra visible",True)
+    # Stud marks bunch up where play repeatedly changes direction. The broad
+    # envelope is common to the goals, the noise is in unfolded field space.
+    small = oval(47.6,3.6,6.8,7.7,-1230,-1580,"Salidas del portero")
+    spot = oval(40.7,1.2,5.6,7.5,-1230,-1880,"Rechaces y punto de penalti")
+    flank = oval(37.6,17.9,8.2,7.8,-1230,-2180,"Giros junto al área")
+    hot = op('MAXIMUM',small,spot,-402,-1640,"Área pequeña y penalti")
+    hot = op('MAXIMUM',hot,flank,-222,-1900,"Frente de ataque")
+    amount = op('MULTIPLY',hot,.069,42,-1880,"Huella de intensidad")
+    scars = noise(3.36,1.8,-1690,-2550,"Tepes levantados")
+    scars = op('SUBTRACT',scars,.661,-1380,-2530,"Parches de tierra")
+    scars = op('ADD',scars,amount,-1120,-2550,"Desgaste asimétrico")
+    scars = op('MULTIPLY',scars,3.17,-910,-2550,"Tierra visible",True)
+    studs = op('SUBTRACT',nap,.664,-722,-2220,"Arrancadas")
+    studs = op('ADD',studs,amount,-454,-2240,"Agrupación de tacos")
+    studs = op('MULTIPLY',studs,3.43,-241,-2300,"Pisadas",True)
+    scars = op('MAXIMUM',scars,studs,234,-1970,"Huellas y terrones")
+    clump = op('SUBTRACT',local,.28,171,-1630,"Tepes más expuestos")
+    clump = op('MULTIPLY',clump,3.14,383,-1640,"Discontinuidad",True)
+    scars = op('MULTIPLY',scars,clump,626,-1825,"Islas de riego")
     margin = op('MAXIMUM',margin,scars,1040,-370,"Rodadas y tepes")
     green = mix(ramp.outputs[0], soil, margin, 1095, 735, "Césped y calvas")
     link(green, bsdf.inputs["Base Color"])
     bump = node("Bump", 1115, 180, "Briznas a ras de campo")
     set_in(bump, 'Strength', .575)
     set_in(bump, 'Distance', .009)
-    set_in(bump, 'Height', blade)
+    tuft = op('MULTIPLY',nap,1.35,152,-706,"Nervio de la mata")
+    relief = mix(blade,tuft,.26,452,-780,"Microrrelieve")
+    set_in(bump, 'Height', relief)
     link(bump.outputs[0], bsdf.inputs['Normal'])
     return mat
 
@@ -573,11 +593,16 @@ def _tufts(col,m):
             tuft.face((i+3,i+2,i+4),hue,True)
     near=tuft.finish()
 
-    def carpet(x0,y0,nx,ny,step,fade=False):
+    def carpet(x0,y0,nx,ny,step,fade=False,diagonal=False):
         for j in range(ny):
             for i in range(nx):
                 # Outer two metres taper to individual tips, not a cut rectangular edge.
                 radius=hypot((2*i+1-nx)/nx,(2*j+1-ny)/ny)
+                if diagonal:
+                    # Taper along the direction of play instead of ending the
+                    # patch across a single row of turf. Similar instance count.
+                    u,v=i+.5-nx*.5,j+.5-ny*.5
+                    radius=hypot((u+v)/16.7,(u-v)/8.12)
                 if fade and radius>=1.:
                     continue
                 source=near if step<.75 else shapes[rng.randrange(2)]
@@ -588,7 +613,7 @@ def _tufts(col,m):
                 # Lower blades at the outside of the patch to blend into the shader.
                 short = .63 if min(i,j,nx-i-1,ny-j-1)==0 else 1.
                 if fade:
-                    short=max(.012,1.-radius**1.65)**2
+                    short=max(.012,1.-radius**1.65)**1.7
                 dx=_crown(x+.5,y)-_crown(x-.5,y)
                 dy=_crown(x,y+.5)-_crown(x,y-.5)
                 ob.location=(x,y,z-.0007)
@@ -596,7 +621,7 @@ def _tufts(col,m):
                 ob.rotation_euler=(dy,-dx,rng.randrange(4)*pi/2)
                 ob.scale=(step*2,step*2,r(.83,1.07)*short)
     carpet(-8.95,-37.946,10,5,.5)
-    carpet(-52.4,-30.,16,16,1.,True)
+    carpet(-52.48,-29.48,22,22,1.,True,True)
     carpet(-3.1,35.18,6,2,1.,True)
     for source in shapes+[near]:
         bpy.data.objects.remove(source,do_unlink=True)
