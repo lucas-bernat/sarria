@@ -1069,6 +1069,11 @@ def _facade(g,rows,east):
         cuts=[(ENTRY_X-1.16,ENTRY_X+1.16)] if east and low<7 else []
         for a,b in _omit(-EDGE,EDGE,cuts):
             g.box('Viga',a,b,53.05,53.25,low,base)
+    for k in range(n+1):
+        # The apron is at -0.17 m. Each concrete post has a wider foot on the kerb.
+        u=-EDGE+.24+k*width
+        g.box('Pórticos',u-.223,u+.223,d-.246,d+.298,-.207,.089)
+        g.box('Canto',u-.226,u+.226,d-.247,d+.304,.083,.106)
     for i in range(n):
         a=-EDGE+.24+i*width+.20
         b=a+width-.4
@@ -1077,23 +1082,38 @@ def _facade(g,rows,east):
             # Chamfered pedestrian gate. Only the two leaves beside it close.
             for lo,hi in ((a,ENTRY_X-1.1),(ENTRY_X+1.10,b)):
                 g.box('Portón',lo,hi,d-.06,d+.13,-.14,2.99)
-                n=max(2,round((hi-lo)/.17))
-                for j in range(n+1):
-                    xx=lo+(hi-lo)*j/n
+                ribs=max(2,round((hi-lo)/.17))
+                for j in range(ribs+1):
+                    xx=lo+(hi-lo)*j/ribs
                     g.box('Hierro',xx-.017,xx+.017,d+.128,d+.18,-.12,3.)
                 for z in (.16,1.35,2.74):
                     g.box('Acero',lo,hi,d+.17,d+.212,z,z+.052)
             g.box('Hierro',a,b,d-.08,d+.15,2.70,3.14)
             _gate(g,d,a,b)
         elif i%3==0 or i%3==2:
-            g.box('Vano',a,b,d-.08,d+.01,-.06,3.12)
-            g.box('Portón',a+.1,b-.1,d+.015,d+.14,.035,2.88)
+            # The folded bottom rail closes onto a shallow chamfered threshold.
+            g.prism('Cemento',a,b,[(d-.18,-.211),(d+.453,-.211),(d+.453,-.158),
+                                   (d+.356,-.125),(d-.18,-.125)])
+            g.box('Vano',a,b,d-.08,d+.01,-.133,3.12)
+            g.box('Portón',a+.063,b-.063,d+.009,d+.14,-.105,2.88)
             for k in range(23):
-                xx=a+.14+k*(b-a-.28)/22
-                g.box('Hierro',xx-.017,xx+.017,d+.128,d+.173,.05,2.88)
+                xx=a+.104+k*(b-a-.208)/22
+                g.box('Hierro',xx-.017,xx+.017,d+.128,d+.173,-.066,2.88)
+            for lo,hi in ((a+.062,x-.009),(x+.009,b-.062)):
+                g.box('Acero pintado',lo,hi,d+.132,d+.213,-.116,.082)
+                g.box('Carpintería',lo,hi,d+.202,d+.223,.057,.084)
+                g.box('Hierro',lo,hi,d+.189,d+.219,-.109,-.078)
+                for j in range(5):
+                    xx=lo+.055+j*(hi-lo-.11)/4
+                    g.rod('Tuerca',(xx,d+.212,.014),(xx,d+.228,.014),.0125,6)
+            for u in (a+.038,b-.038):
+                g.box('Acero pintado',u-.037,u+.037,d+.013,d+.191,-.13,2.967)
+                for z in (.263,1.413,2.623):
+                    g.box('Acero pintado',u-.067,u+.067,d+.165,d+.218,z-.046,z+.046)
+                    g.rod('Carpintería',(u,d+.223,z-.089),(u,d+.223,z+.089),.027,9)
             for z in (.16,1.34,2.74):
                 g.box('Acero',a+.03,b-.03,d+.17,d+.215,z,z+.055)
-            g.box('Hierro',x-.04,x+.04,d+.18,d+.22,.02,2.88)
+            g.box('Hierro',x-.04,x+.04,d+.18,d+.22,-.114,2.88)
             g.box('Azul',x-.62,x+.62,d+.40,d+.45,3.10,3.94)
             # Exact door numbering in 1997 is unverified. Use period-style
             # signs only for the odd-numbered west frontage visible on the plan.
