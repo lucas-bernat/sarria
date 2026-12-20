@@ -827,48 +827,86 @@ class _End:
                     g.box('beam',p+n*.36+UP*z,(1.226,.026,.071),ax)
 
     def badge(self,g,p,n,scale,letters=True):
-        """Escudo de la época, construido con discos y bandas recortadas."""
+        """Emblema de 1995–2005, trazado en relieve según la lámina del club."""
         u=UP.cross(n)
         def v(x,y,d):
             return p+scale*(u*x+UP*y+n*d)
-        for mat,r,ofs in (('gold',1,.033),('enamel',.946,.045),('gold',.713,.052),('white',.671,.064)):
-            g.rod(mat,p,p+n*(ofs*scale),r*scale,64)
+        if 'escudo azul' not in self.mats:
+            for key,tone in (('azul','007CC2'),('oro','F8C92F'),('rojo','D83229')):
+                m=bpy.data.materials.new('Gols · Escudo de 1995 · '+key)
+                m.use_nodes=True
+                m.diffuse_color=col=_rgb(tone)
+                bs=m.node_tree.nodes.get('Principled BSDF')
+                bs.inputs['Base Color'].default_value=col
+                bs.inputs['Roughness'].default_value=.53
+                self.mats['escudo '+key]=m
+        radius=.663
+        for mat,r,ofs in (('escudo rojo',1,.045),('white',radius,.055)):
+            g.rod(mat,p,p+n*(ofs*scale),r*scale,80)
         sl=(u+UP).normalized()
         cross=n.cross(sl)
-        for off in (-.523,-.1743,.1743,.523):
-            for j in range(12):
-                y0=off-.088+.176*j/12
-                y1=off-.088+.176*(j+1)/12
-                a,b=(sqrt(.671**2-y*y) for y in (y0,y1))
-                ring=[p+scale*(sl*x+cross*y+n*.063) for x,y in ((-a,y0),(a,y0),(b,y1),(-b,y1))]
-                g.prism('blue',ring,[v+n*.006*scale for v in ring])
+        # Corte normalizado perpendicular a las franjas en la referencia.
+        # Con radio interior 1, cada franja ocupa 0,42 y cada blanco 0,18.
+        for off in (-.6,0,.6):
+            for j in range(16):
+                y0=radius*(off-.21+.42*j/16)
+                y1=radius*(off-.21+.42*(j+1)/16)
+                a,b=(sqrt(radius**2-y*y) for y in (y0,y1))
+                ring=[p+scale*(sl*x+cross*y+n*.054) for x,y in ((-a,y0),(a,y0),(b,y1),(-b,y1))]
+                g.prism('escudo azul',ring,[v+n*.006*scale for v in ring])
         for side in (-1,1):
-            for j in range(3):
-                a=(j-1)*.046
-                g.rod('cream',v(side*.827,a,.046),v(side*.827,a,.054),.012*scale,7)
+            g.rod('escudo oro',v(side*.834,0,.044),v(side*.834,0,.058),.041*scale,16)
         if letters:
             for text,sgn,arc in (('RCD ESPANYOL',1,1.29),('DE BARCELONA',-1,1.30)):
                 for a,c in zip(_range(-arc,arc,len(text)-1),text):
                     if c==' ': continue
-                    label=_caption(self.col,self.mats['cream'],c,v(.829*sin(a),sgn*.829*cos(a),.047),n,.143*scale,.155*scale)
+                    label=_caption(self.col,self.mats['escudo oro'],c,
+                        v(.830*sin(a),sgn*.830*cos(a),.047),n,.154*scale,.178*scale)
                     label.rotation_euler=Matrix((u*cos(a)-UP*sgn*sin(a),u*sgn*sin(a)+UP*cos(a),n)).transposed().to_euler()
-                    label.data.offset=.016
+                    label.data.offset=.019
                     self.labels.append(label)
-        # Corona cerrada con casquete, florones, orbe y cruz.
-        for j in range(11):
-            y=1.005+j*.041
-            w=.54+.122*sin(j*pi/9)-.31*(j/10)**4
-            g.box('enamel',v(0,y,.036),(2*w*scale,.043*scale,.055*scale),_axes(n))
-        for m in (-1,-.5,0,.5,1):
-            pts=[v(m*(.486+.21*sin(t*pi)-.42*t*t),.985+.526*t,.087) for t in _range(0,1,12)]
-            _line(pts,g,'gold',.034*scale)
-        for y,w in ((.993,.99),(1.093,1.15),(1.443,.58)):
-            g.box('gold',v(0,y,.074),(w*scale,.052*scale,.058*scale),_axes(n))
-        for j in range(7):
-            g.rod('cream',v((j-3)*.136,1.043,.067),v((j-3)*.136,1.043,.09),.023*scale,8)
-        g.rod('gold',v(0,1.522,.031),v(0,1.522,.1),.088*scale,12)
-        g.box('gold',v(0,1.641,.05),(.041*scale,.266*scale,.042*scale),_axes(n))
-        g.box('gold',v(0,1.674,.05),(.168*scale,.044*scale,.041*scale),_axes(n))
+        # Cuatro lóbulos abiertos, casquete rojo, cinco florones y orbe central.
+        # La silueta se ensancha por encima de la base de la corona.
+        for i in range(4):
+            centre=(i-1.5)*.197
+            outer=abs(centre)>.2
+            apex=1.422 if outer else 1.487
+            bend=.113 if outer else .048
+            sg=-1 if centre<0 else 1
+            def lobe(t,h):
+                half=.103+.086*sin(t*pi*.84)
+                return centre+sg*bend*t+h*half,1.06+t*(apex-1.06)
+            for j in range(10):
+                t0,t1=.783*j/10,.783*(j+1)/10
+                corners=[lobe(t,h) for t,h in ((t0,-1),(t0,1),(t1,1),(t1,-1))]
+                g.prism('escudo rojo',[v(x,y,.02) for x,y in corners],
+                        [v(x,y,.042) for x,y in corners])
+            pts=[v(*lobe(t,-1),.063) for t in _range(0,1,9)]
+            x0,y0=lobe(1,-1)
+            x1,y1=lobe(1,1)
+            pts.extend(v((x0+x1)/2-(x1-x0)*.5*cos(a),y0+.107*sin(a),.063)
+                       for a in _range(0,pi,14)[1:-1])
+            pts.extend(v(*lobe(t,1),.063) for t in _range(1,0,9))
+            # Moldura continua: no dejar costuras entre los tramos del arco.
+            ring=[]
+            faces=[]
+            for k,pt in enumerate(pts):
+                tangent=(pts[min(k+1,len(pts)-1)]-pts[max(0,k-1)]).normalized()
+                across=n.cross(tangent)
+                for h in range(10):
+                    theta=h*pi/5
+                    ring.append(pt+.053*scale*(across*cos(theta)+n*sin(theta)))
+                    if k:
+                        a,b=(k-1)*10+h,(k-1)*10+(h+1)%10
+                        faces.append((a,b,b+10,a+10))
+            g.smooth_ids.extend(range(len(g.f),len(g.f)+len(faces)))
+            g.part('escudo oro',ring,faces)
+        for i in range(-2,3):
+            y=1.034+.033*(2-abs(i))
+            g.rod('escudo oro',v(i*.197,y,.02),v(i*.197,y,.119),.091*scale,18)
+        g.rod('escudo oro',v(0,1.644,.031),v(0,1.644,.1),.087*scale,16)
+        g.box('escudo oro',v(0,1.762,.05),(.04*scale,.215*scale,.042*scale),_axes(n))
+        g.box('escudo oro',v(0,1.822,.05),(.134*scale,.038*scale,.041*scale),_axes(n))
 
     def scoreboard(self):
         g=self.parts['Marcador · tablero y cabina']
