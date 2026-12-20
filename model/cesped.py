@@ -303,6 +303,8 @@ class _Lines(_Geometry):
     def finish(self):
         self.v=[(x,y,z+_crown(x,y)) for x,y,z in self.v]
         ob=super().finish()
+        # Whitewash colours the turf and should not cast a 5 mm ribbon shadow.
+        ob.visible_shadow=False
         uv=ob.data.uv_layers.new(name="Borde de cal",do_init=False)
         coords=array('f')
         for inds in self.f:
@@ -343,12 +345,14 @@ def _feather(mat):
     nt.links.new(coord.outputs['UV'],sep.inputs[0])
     edge=op('SUBTRACT',sep.outputs[0],.5,-1160,-705)
     edge=op('ABSOLUTE',edge,0.,-962,-705)
-    edge=op('SUBTRACT',.473,edge,-773,-705)
-    edge=op('MULTIPLY',edge,9.,-586,-711)
+    edge=op('SUBTRACT',.447,edge,-773,-705)
+    edge=op('MULTIPLY',edge,6.7,-586,-711)
     noise=add('TexNoise',-1230,-940)
     noise.inputs['Scale'].default_value=108.
     nt.links.new(coord.outputs['Object'],noise.inputs[0])
-    mask=op('ADD',noise.outputs['Fac'],edge,-390,-788,True)
+    grit=op('MULTIPLY',noise.outputs['Fac'],1.78,-788,-1080)
+    grit=op('SUBTRACT',grit,.39,-580,-1080)
+    mask=op('ADD',grit,edge,-390,-788,True)
     nt.links.new(mask,nt.nodes['Principled BSDF'].inputs['Alpha'])
 
 
@@ -494,6 +498,124 @@ def _goals(col, m):
         net.finish()
 
 
+def _painted_tips(source):
+    """World-space pigment on the blades, continuous across linked patches.
+
+    The signed distance is the union of the two half-lines and a quarter
+    circle. It is measured in metres, just like the mesh for the whitewash.
+    """
+    mat=source.copy()
+    mat.name=source.name+' · cal de esquina'
+    nt=mat.node_tree
+    link=nt.links.new
+    def node(kind,x,y):
+        n=nt.nodes.new('ShaderNode'+kind)
+        n.location=(x,y)
+        return n
+    def calc(kind,a,b,x,y,clamp=False):
+        n=node('Math',x,y)
+        n.operation=kind
+        n.use_clamp=clamp
+        for j,value in enumerate((a,b)):
+            if isinstance(value,(int,float)):
+                n.inputs[j].default_value=value
+            else:
+                link(value,n.inputs[j])
+        return n.outputs[0]
+    geo=node('NewGeometry',-2810,-470)
+    shift=node('VectorMath',-2600,-465)
+    shift.operation='SUBTRACT'
+    shift.inputs[1].default_value=(HALF_X-LINE/2,-HALF_Y+LINE/2,0.)
+    link(geo.outputs['Position'],shift.inputs[0])
+    sep=node('SeparateXYZ',-2380,-465)
+    link(shift.outputs[0],sep.inputs[0])
+    x,y=sep.outputs['X'],sep.outputs['Y']
+    absx=calc('ABSOLUTE',x,0,-2150,-295)
+    absy=calc('ABSOLUTE',y,0,-2150,-542)
+    negative_y=calc('MULTIPLY',y,-1,-2150,-789)
+    goal=calc('MAXIMUM',absx,negative_y,-1910,-241)
+    touch=calc('MAXIMUM',absy,x,-1910,-497)
+    sides=calc('MINIMUM',goal,touch,-1690,-317)
+    xx=calc('MULTIPLY',x,x,-2150,-1036)
+    yy=calc('MULTIPLY',y,y,-2150,-1283)
+    rr=calc('ADD',xx,yy,-1920,-1069)
+    radius=calc('SQRT',rr,0,-1710,-1080)
+    ring=calc('SUBTRACT',radius,1.,-1510,-1080)
+    ring=calc('ABSOLUTE',ring,0,-1310,-1080)
+    clip=calc('MAXIMUM',x,negative_y,-1510,-788)
+    arc=calc('MAXIMUM',ring,clip,-1050,-865)
+    proximity=calc('MINIMUM',sides,arc,-835,-455)
+    noise=node('TexNoise',-1230,-1506)
+    noise.inputs['Scale'].default_value=133.
+    noise.inputs['Detail'].default_value=1.6
+    link(geo.outputs['Position'],noise.inputs[0])
+    broken=calc('MULTIPLY',noise.outputs[0],.053,-950,-1450)
+    width=calc('ADD',broken,LINE/2-.013,-708,-1015)
+    pigment=calc('SUBTRACT',width,proximity,-495,-805)
+    pigment=calc('MULTIPLY',pigment,34.,-277,-766,True)
+    fleck=calc('MULTIPLY',noise.outputs[0],.32,-544,-1460)
+    density=calc('ADD',fleck,.77,-312,-1137)
+    coverage=calc('MULTIPLY',pigment,density,-65,-939,True)
+    shader=nt.nodes['Principled BSDF']
+    # Short, closely cut blades scatter light from the whole sward. Aim the
+    # average shading normal upwards so it agrees with the distant field.
+    normals=node('NewGeometry',-1070,847)
+    bias=node('VectorMath',-846,807)
+    bias.operation='ADD'
+    link(normals.outputs['Normal'],bias.inputs[0])
+    bias.inputs[1].default_value=(0.,0.,1.9)
+    unit=node('VectorMath',-575,810)
+    unit.operation='NORMALIZE'
+    link(bias.outputs[0],unit.inputs[0])
+    link(unit.outputs[0],shader.inputs['Normal'])
+    base=shader.inputs['Base Color']
+    dye=node('MixRGB',-285,412)
+    dye.inputs[0].default_value=.48
+    link(base.links[0].from_socket,dye.inputs[1])
+    dye.inputs[2].default_value=_srgb((68,141,85))
+    blend=node('MixRGB',-216,98)
+    link(coverage,blend.inputs[0])
+    link(dye.outputs[0],blend.inputs[1])
+    blend.inputs[2].default_value=_srgb((234,234,215))
+    link(blend.outputs[0],base)
+    return mat
+
+
+def _corner_turf(col,source):
+    """One curved grass mesh, reused for the close view of the south-west corner."""
+    data=source.data.copy()
+    data.name='Ballico con pintura · córner de Gol Sud'
+    for i,mat in enumerate(tuple(data.materials)):
+        data.materials[i]=_painted_tips(mat)
+    # Each blade has two root vertices, a pair at the fold and a tapered tip.
+    # Keep a 15–24 mm cut at the flag. Only the outer fringe tapers away.
+    for i in range(0,len(data.vertices),5):
+        height=data.vertices[i+4].co.z
+        height=.015+.009*min(1.,max(0.,(height-.009)/.023))
+        data.vertices[i+4].co.z=height
+        data.vertices[i+2].co.z=data.vertices[i+3].co.z=height*.57
+    data.update()
+    rng=random.Random(21061997)
+    for j in range(-5,6):
+        for i in range(-5,6):
+            x,y=51.88+.5*i,-34.39+.5*j
+            reach=hypot(i,j)
+            if reach>5.55 or x>54. or y< -36.5:
+                continue
+            sink=max(0.,.5*reach-1.08)*.016
+            ob=bpy.data.objects.new('Ballico · córner Gol Sud',data)
+            col.objects.link(ob)
+            dx=_crown(x+.5,y)-_crown(x-.5,y)
+            dy=_crown(x,y+.5)-_crown(x,y-.5)
+            if sink>0.:
+                dx-=.016*i/reach
+                dy-=.016*j/reach
+            ob.location=(x,y,_crown(x,y)-.0003-sink)
+            ob.rotation_mode='ZXY'
+            ob.rotation_euler=(dy,-dx,rng.randrange(4)*pi/2)
+            ob.visible_shadow=False
+
+
 def _tufts(col,m):
     """Short grass tufts lend relief to the touchlines and goalmouths in close-ups.
 
@@ -506,6 +628,7 @@ def _tufts(col,m):
     palette = (m['grass_dark'],m['grass_light'],m['grass_light'],m['grass_tips'])
     for s in (-1,1):
         for k in range(4100):
+            sy_sparse=(s<0 and k>=2050)
             if k<2050:
                 u,v = r(49.2,53.7),r(-6.5,6.5)
                 # Leave a bare, trodden patch and two sharp white lines.
@@ -522,9 +645,12 @@ def _tufts(col,m):
                 lean = r(.004,.019)
                 dx,dy = cos(a),sin(a)
                 px,py = x+r(-.018,.018),y+r(-.018,.018)
+                tint=rng.choice(palette)
+                if sy_sparse and x>30.:
+                    continue
                 z=_crown(px,py)-.001
                 g.patch([(px-dy*w,py+dx*w,z),(px+dy*w,py-dx*w,z),
-                         (px+dx*lean,py+dy*lean,z+stem)],rng.choice(palette))
+                         (px+dx*lean,py+dy*lean,z+stem)],tint)
     g.finish()
 
     # Use precisely the same cut height on the foreground and at the corner flag.
@@ -596,6 +722,7 @@ def _tufts(col,m):
             tuft.face((i,i+1,i+2,i+3),hue,True)
             tuft.face((i+3,i+2,i+4),hue,True)
     near=tuft.finish()
+    _corner_turf(col,near)
 
     def carpet(x0,y0,nx,ny,step,fade=False,diagonal=False):
         for j in range(ny):
