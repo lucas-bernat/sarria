@@ -91,7 +91,7 @@ class Sesion:
                 continue
             if ob.data.name.startswith('Plátano de sombra'):
                 distancia=105.
-            elif ob.data.name.startswith('01 · Ballico'):
+            elif ob.data.name.startswith(('01 · Ballico','Ballico con pintura')):
                 distancia=24.
             else:
                 continue

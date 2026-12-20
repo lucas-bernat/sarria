@@ -954,9 +954,11 @@ def _ribbon(g,rows,east):
     if east:
         panels=[('Marfil','Azul','Caixa de Sabadell'),('Ocre','Tinta','MOTOR REPRIS'),
                 ('Marfil','Óxido','DANI'),('Azul','Marfil','Banc Sabadell'),
-                ('Marfil','Azul','R.C.D. ESPANYOL'),('Óxido','Marfil','Caixa de Sabadell'),
-                ('Marfil','Óxido','DANI'),('Ocre','Tinta','MOTOR REPRIS'),
-                ('Marfil','Azul','Caixa de Sabadell')]
+                ('Marfil','Azul','R.C.D. ESPANYOL'),('Azul','Marfil','Banc Sabadell'),
+                # Último partido, 21 de junio de 1997. En la foto de Miguel
+                # Moreno se ve el extremo derecho de la visera desde el campo.
+                ('Óxido','Marfil','Caixa de Sabadell'),('Verde','Marfil','PECHUGON'),
+                ('Marfil','Óxido','DANI')]
     else:
         panels=[('Ocre','Tinta','OPEL  ·  MOTOR REPRIS'),('Marfil','Azul',''),
                 ('Óxido','Marfil','CAIXA DE TERRASSA'),('Azul','Marfil','Caixa de Sabadell'),
@@ -971,13 +973,19 @@ def _ribbon(g,rows,east):
         g.box(bg,a+.012,b-.012,d-.392,d-.341,z-.51,z+.31)
         cell={'DANI':14,'MOTOR REPRIS':15,'OPEL  ·  MOTOR REPRIS':15,
               'CAIXA DE TERRASSA':13,'Caixa de Sabadell':11}.get(name)
-        if cell is not None and not (cell==11 and bg!='Azul'):
+        if east and name=='PECHUGON':
+            g.box('Marfil',a+.13,a+BAY*.70,d-.405,d-.393,z-.42,z+.227)
+            g.label('PECHUGON  REI DE LA BONA TAULA','Óxido',a+BAY*.355,d-.425,z-.096,BAY*.662,.517)
+            g.box('Marfil',a+BAY*.715,a+BAY*.767,d-.404,d-.393,z-.391,z+.206)
+            g.label('A','Verde',a+BAY*.741,d-.426,z-.086,.449,.473)
+            g.label('avicosan','Marfil',a+BAY*.883,d-.425,z-.086,BAY*.194,.44,style='serif')
+        elif cell is not None and not (cell==11 and bg!='Azul'):
             # Una sola impresión en cada paño de Tribuna. En Preferència se
             # conservan las dos cartelas por módulo que se aprecian en el lateral.
-            count=2 if east else 1
+            count=(4 if i==8 else 2) if east else 1
             for j in range(count):
                 u=a+(j+.5)*BAY/count
-                w=BAY*(.5 if east else .68)-.038
+                w=BAY*(1/count if east else .68)-.038
                 g.print_panel('campo',cell,u-w/2,u+w/2,d-.397,z-.502,z+.302)
         elif name:
             style='serif' if 'Caixa' in name else 'anuncio'

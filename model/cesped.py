@@ -596,20 +596,24 @@ def _corner_turf(col,source):
         data.vertices[i+2].co.z=data.vertices[i+3].co.z=height*.57
     data.update()
     rng=random.Random(21061997)
-    for j in range(-5,6):
-        for i in range(-5,6):
+    for j in range(-6,10):
+        for i in range(-9,6):
             x,y=51.88+.5*i,-34.39+.5*j
             reach=hypot(i,j)
-            if reach>5.55 or x>54. or y< -36.5:
+            if reach>9.3 or x>54. or y< -36.5:
                 continue
-            sink=max(0.,.5*reach-1.08)*.016
+            # Al alejarnos del poste se entremezclan briznas y césped corto.
+            # Se evita una corona perfectamente circular en el plano del banderín.
+            fade=max(0.,.5*reach-.73)
+            tilt=.0067
+            sink=fade*tilt*(1+.109*sin(i*1.51+j*2.63)+.081*cos(j*2.05-i))
             ob=bpy.data.objects.new('Ballico · córner Gol Sud',data)
             col.objects.link(ob)
             dx=_crown(x+.5,y)-_crown(x-.5,y)
             dy=_crown(x,y+.5)-_crown(x,y-.5)
             if sink>0.:
-                dx-=.016*i/reach
-                dy-=.016*j/reach
+                dx-=tilt*i/reach
+                dy-=tilt*j/reach
             ob.location=(x,y,_crown(x,y)-.0003-sink)
             ob.rotation_mode='ZXY'
             ob.rotation_euler=(dy,-dx,rng.randrange(4)*pi/2)
