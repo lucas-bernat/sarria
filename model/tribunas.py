@@ -13,12 +13,21 @@ Referencias:
 - https://espanaestadios.com/2018/12/10/barcelona-estadi-de-sarria/
   En particular espanyol130120a.jpg (1996), espanyol1sarria-1992.jpg,
   espanyol030218c.jpg, espanyol170118a.jpg y espanyol210615ilastgame.jpg.
+  La primera acota los pasillos centrales entre bloques azules de Preferencia.
+  La vista próxima de la tribuna opuesta sitúa el rótulo ESPETEC en las bocas
+  altas. No se conoce el texto de los accesos bajos ni el inventario de placas.
+- Imagen de la tribuna principal vacía, archivo de Estadios de España,
+  filas blancas y azules continuas, palcos y pasamanos de las zonas de pie.
+- La carcasa, los números de asiento y las señales a pie de calle se modelan
+  por analogía con la época. Los rótulos finales se convierten en mallas y
+  el .blend no requiere fuentes instaladas.
 
 Hipótesis: los espesores, alturas, pórticos y trazado de vomitorios se han
 ajustado por proporción. La modulación de los asientos y los rótulos evoca las
 fotografías, no constituye inventario exacto de localidades o patrocinadores.
 """
-from math import ceil, cos, sin, atan2, pi
+from math import ceil, cos, sin, atan2, pi, hypot
+from pathlib import Path
 import random
 
 import bpy
@@ -40,6 +49,9 @@ ENTRY_RISE = (ENTRY_LANDING - ENTRY_GROUND)/ENTRY_STEPS
 ENTRY_END = ENTRY_FIRST - (ENTRY_STEPS-1)*ENTRY_TREAD
 
 _M = {}
+_CHAIRS = {}
+_LETTERS = {}
+_FONTS = {}
 
 
 def _color(code):
@@ -88,8 +100,49 @@ def _surface(key, code, rough=.7, metal=0, weather=0, glow=0):
     return m
 
 
+def _finish(mat, variation, depth, frequency):
+    """Physical microtexture. Each linked seat receives world-space UV bleaching."""
+    nt=mat.node_tree
+    bs=nt.nodes['Principled BSDF']
+    def node(kind, x, y):
+        obj=nt.nodes.new('ShaderNode'+kind)
+        obj.location=(x,y)
+        return obj
+    link=nt.links.new
+    pos=node('NewGeometry',-1280,175).outputs['Position']
+    dye=node('TexNoise',-1040,275)
+    dye.inputs['Scale'].default_value=frequency
+    dye.inputs['Detail'].default_value=5
+    dye.inputs['Roughness'].default_value=.74
+    link(pos,dye.inputs['Vector'])
+    patina=node('ValToRGB',-750,275)
+    link(dye.outputs[0],patina.inputs[0])
+    c=mat.diffuse_color
+    for el,p,f in zip(patina.color_ramp.elements,(.218,.779),(1-variation,1+variation*.57)):
+        el.position=p
+        el.color=tuple(v*f for v in c[:3])+(1.,)
+    link(patina.outputs[0],bs.inputs['Base Color'])
+    fine=node('TexNoise',-1000,-160)
+    fine.inputs['Scale'].default_value=295 if depth<.0005 else 96
+    fine.inputs['Detail'].default_value=3.5
+    link(pos,fine.inputs['Vector'])
+    bump=node('Bump',-375,-195)
+    bump.inputs['Distance'].default_value=depth
+    bump.inputs['Strength'].default_value=.47
+    link(fine.outputs[0],bump.inputs['Height'])
+    link(bump.outputs['Normal'],bs.inputs['Normal'])
+    gloss=node('Math',-420,205)
+    gloss.operation='MULTIPLY_ADD'
+    gloss.inputs[1].default_value=.42
+    gloss.inputs[2].default_value=bs.inputs['Roughness'].default_value-.195
+    link(dye.outputs[0],gloss.inputs[0])
+    link(gloss.outputs[0],bs.inputs['Roughness'])
+
+
 def _materials():
     _M.clear()
+    _CHAIRS.clear()
+    _LETTERS.clear()
     for key, code, var in [('Pórticos','ACA99C',.52), ('Cemento','B5B0A6',.55),
                            ('Peldaños','C0B9A9',.54), ('Solera','9B9588',.52),
                            ('Canto','D6D0BD',.32), ('Viga','86847C',.43),
@@ -111,10 +164,141 @@ def _materials():
         _surface(key, code, rough, metallic)
     _surface('Proyector', 'F8EACC', .21,.16,glow=.32)
     for prefix, shades in [('Blanco', ('E8E7DD','DFDFD5','E0E4DF','EBE9E1')),
-                           ('Perico', ('315A93','325C99','365D94','3B649D')),
+                           ('Perico', ('345899','415F9C','385793','4468AA')),
                            ('Palco', ('3F3734','383033','463A3A','392C2D'))]:
         for n, tone in enumerate(shades):
-            _surface(prefix+str(n), tone, .43, .06)
+            mat = _surface(prefix+str(n), tone, .405, .0)
+            _finish(mat, .2 if prefix == 'Blanco' else .28, .00038, 4.3)
+    for name, code, rough, metal in (
+            ('Tuerca','8B8F86',.42,.66), ('Arandela','515856',.52,.67),
+            ('Esmalte','D3CFC2',.31,.09), ('Amarillo vial','DDB857',.67,.02),
+            ('Acero pintado','394E61',.475,.29), ('Óxido de hierro','925036',.72,.16),
+            ('Fieltro','28231F',.88,.03), ('Ribete','163058',.39,.1),
+            ('Burdeos','6B3029',.43,.05), ('Chapa mate','92A1A9',.37,.55),
+            ('Taladro','151E22',.71,.1), ('Porcelana','E1DCCF',.28,.10),
+            ('Baldosa','8B847B',.66,.02), ('Carpintería','5D6F7C',.47,.58),
+            ('Conducto','8A8D81',.52,.49), ('Latón','AE8751',.43,.62),
+            ('Aislante','2C3131',.5,.09), ('Hoja de papel','DED2B6',.86,0),
+            ('Ladrillo visto','93583B',.79,.0), ('Polvo','756F61',.91,.05)):
+        _surface(name,code,rough,metal)
+    for key in ('Pasamanos','Portón','Acero pintado','Hierro','Azul','Carpintería',
+                'Esmalte','Chapa mate','Ladrillo visto','Baldosa','Conducto','Latón','Visera'):
+        _finish(_M[key], .51 if key in ('Portón','Acero pintado','Baldosa','Ladrillo visto') else .32,
+                .0019 if key in ('Ladrillo visto','Baldosa') else .00075, 3.)
+    _M['Visera'].node_tree.nodes['Principled BSDF'].inputs['Transmission Weight'].default_value = .46
+    _M['Visera'].node_tree.nodes['Principled BSDF'].inputs['IOR'].default_value = 1.48
+    _surface('Lente','CDD4CA',.16,.24,glow=.17)
+    _surface('Descarga','EBE8DA',.29,.24,glow=.71)
+    _surface('Reflector','AFB7B6',.17,.78)
+    _surface('Galería','DFE2CD',.27,glow=.45)
+    _surface('Salida','E3F2D0',.29,glow=.52)
+
+
+def _age(m, strength=1, enamel=True):
+    """Chipped finish and dirt concentrated near the bottoms of the steel doors."""
+    nt=m.node_tree
+    link=nt.links.new
+    bs=nt.nodes['Principled BSDF']
+    def node(kind,x,y):
+        n=nt.nodes.new('ShaderNode'+kind)
+        n.location=(x,y)
+        return n
+    src=bs.inputs['Base Color'].links[0].from_socket
+    xyz=node('NewGeometry',-1580,1020).outputs['Position']
+    scale=node('VectorMath',-1360,1090)
+    scale.operation='MULTIPLY'
+    scale.inputs[1].default_value=(1.8,1.8,.82)
+    link(xyz,scale.inputs[0])
+    worn=node('TexNoise',-1130,1140)
+    worn.inputs['Scale'].default_value=12.5
+    worn.inputs['Detail'].default_value=6
+    worn.inputs['Roughness'].default_value=.76
+    link(scale.outputs[0],worn.inputs['Vector'])
+    z=node('SeparateXYZ',-1130,765)
+    link(xyz,z.inputs['Vector'])
+    base=node('MapRange',-910,762)
+    base.inputs[1].default_value=-.14
+    base.inputs[2].default_value=.42
+    base.inputs[3].default_value=.104 if enamel else .054
+    base.inputs[4].default_value=0.
+    link(z.outputs['Z'],base.inputs[0])
+    add=node('Math',-682,1070)
+    add.operation='ADD'
+    link(worn.outputs['Fac'],add.inputs[0])
+    link(base.outputs[0],add.inputs[1])
+    chipped=node('ValToRGB',-464,1118)
+    link(add.outputs[0],chipped.inputs[0])
+    ramp=chipped.color_ramp
+    for i,(value,color,alpha) in enumerate(((.50,'817866',0),(.635,'43382D',.12),(.666,'454137',.35),
+            (.687,'834B2D' if enamel else '7E7464',.75),(.720,'A17853' if enamel else 'CFC09F',.91),
+            (.765,'A6A6A4' if enamel else '817563',1.))):
+        e=ramp.elements[i] if i<2 else ramp.elements.new(value)
+        e.position=value
+        e.color=(*_color(color)[:3],alpha*strength)
+    mix=node('MixRGB',-163,828)
+    link(chipped.outputs['Alpha'],mix.inputs[0])
+    link(src,mix.inputs[1])
+    link(chipped.outputs[0],mix.inputs[2])
+    link(mix.outputs[0],bs.inputs[0])
+    old=bs.inputs['Normal'].links[0].from_socket
+    bump=node('Bump',-137,545)
+    bump.invert=True
+    bump.inputs['Strength'].default_value=.74
+    bump.inputs['Distance'].default_value=.0018
+    link(old,bump.inputs['Normal'])
+    link(chipped.outputs['Alpha'],bump.inputs['Height'])
+    link(bump.outputs[0],bs.inputs['Normal'])
+
+
+def _font(style):
+    """Use local type outlines. Only the final sign meshes go into the scene."""
+    if style in _FONTS:
+        return _FONTS[style]
+    candidates={
+        'rotulo': ('DIN Alternate Bold.ttf','Arial Bold.ttf'),
+        'estrecha': ('DIN Condensed Bold.ttf','Arial Narrow Bold.ttf'),
+        'cursiva': ('Arial Narrow Bold Italic.ttf','Arial Bold Italic.ttf'),
+        'serif': ('Times New Roman Bold.ttf','Georgia Bold.ttf'),
+        'anuncio': ('Arial Bold.ttf','Verdana Bold.ttf')}
+    root=Path('/System/Library/Fonts/Supplemental')
+    for font in candidates.get(style,candidates['anuncio']):
+        if (root/font).is_file():
+            _FONTS[style]=bpy.data.fonts.load(str(root/font),check_existing=True)
+            return _FONTS[style]
+    return None
+
+
+def _finish_signs():
+    # Baking the outlines also makes signs portable when opened on other systems.
+    bpy.context.view_layer.update()
+    deps=bpy.context.evaluated_depsgraph_get()
+    cache={}
+    for old,(w,h) in _LETTERS.items():
+        c=old.data
+        key=(c.body,c.font.name,c.materials[0].name)
+        if key not in cache:
+            mesh=bpy.data.meshes.new_from_object(old.evaluated_get(deps),depsgraph=deps)
+            mesh.name='Letras · '+c.body
+            if not mesh.vertices:
+                continue
+            lo=Vector(tuple(min(v.co[j] for v in mesh.vertices) for j in range(3)))
+            hi=Vector(tuple(max(v.co[j] for v in mesh.vertices) for j in range(3)))
+            for v in mesh.vertices:
+                v.co-=(hi+lo)*.5
+            cache[key]=mesh,hi-lo
+        mesh,dims=cache[key]
+        target=bpy.data.objects.new('Cartela · '+c.body,mesh)
+        old.users_collection[0].objects.link(target)
+        target.location=old.location
+        target.rotation_euler=old.rotation_euler
+        target.scale=(w/max(.01,dims.x),h/max(.01,dims.y),.85)
+        bpy.data.objects.remove(old,do_unlink=True)
+        bpy.data.curves.remove(c)
+    _LETTERS.clear()
+    for font in set(_FONTS.values()):
+        if not font.users:
+            bpy.data.fonts.remove(font)
+    _FONTS.clear()
 
 
 def _collection(name):
@@ -131,6 +315,7 @@ class Geo:
 
     def clear(self):
         self.v, self.f, self.idx, self.ids = [], [], [], {}
+        self.smooth = set()
 
     def pt(self, x, d, z):
         return (x, d + self.bow * (1 - (x / EDGE)**2), z)
@@ -167,6 +352,8 @@ class Geo:
         w = axis.cross(v)
         shape = [radius*(v*cos(2*pi*t/sides)+w*sin(2*pi*t/sides)) for t in range(sides)]
         self._ring(mat,[tuple(p+r) for r in shape],[tuple(q+r) for r in shape])
+        if sides >= 7:
+            self.smooth.update(range(len(self.f)-sides,len(self.f)))
 
     def flush(self, name, bevel=0):
         if not self.f:
@@ -179,22 +366,29 @@ class Geo:
         for mat in self.ids:
             mesh.materials.append(_M[mat])
         mesh.polygons.foreach_set('material_index',self.idx)
+        if self.smooth:
+            mesh.polygons.foreach_set('use_smooth', [i in self.smooth for i in range(len(self.f))])
         mesh.update()
         obj = bpy.data.objects.new(name,mesh)
         self.group.objects.link(obj)
         if bevel:
             mod = obj.modifiers.new('Aristas matadas','BEVEL')
             mod.width = bevel
-            mod.segments = 1
+            mod.segments = 2
+            mod.harden_normals = True
         self.clear()
         return obj
 
-    def label(self, text, mat, x, d, z, w, h, exterior=False):
+    def label(self, text, mat, x, d, z, w, h, exterior=False, style='anuncio', turn=0):
         curve = bpy.data.curves.new('Rotulación · '+text, type='FONT')
         curve.body, curve.align_x, curve.align_y = text,'CENTER','CENTER'
         curve.size, curve.space_character = 1, 1.02
         curve.resolution_u = 4
-        curve.offset = .009
+        curve.offset = 0
+        curve.extrude=.001
+        font=_font(style)
+        if font:
+            curve.font=font
         curve.materials.append(_M[mat])
         obj = bpy.data.objects.new('Cartela · '+text,curve)
         self.group.objects.link(obj)
@@ -202,7 +396,8 @@ class Geo:
         obj.location = (x,self.side*depth,z)
         angle = atan2(-2*self.side*self.bow*x, EDGE**2)
         obj.rotation_euler = (pi/2, 0, angle + (0 if (self.side>0)!=exterior else pi))
-        obj.scale = (min(w/(.66*len(text)),1.90*h), h*1.18, 1)
+        obj.rotation_euler.z+=turn
+        _LETTERS[obj]=(w,h)
 
 
 def _rail(g, x1,x2,d,z,h=.92, rail='Pasamanos', pickets=False):
@@ -229,39 +424,104 @@ def _run_rail(g,x,d1,d2,z1,z2,h=.91, mat='Pasamanos', step=1.55):
         g.rod(mat,(x,d1,z1+zh),(x,d2,z2+zh),.027)
 
 
-def _bench(g, x,d,z,mat, low):
-    # Moulded polypropylene bucket seat. The two wings curve inwards.
-    profile = [(-.206,.304),(-.208,.358),(-.160,.385),(.096,.366),
-               (.149,.398),(.177,.515 if low else .707),
-               (.200,.533 if low else .723),(.216,.520 if low else .707),
-               (.185,.382),(.125,.333),(-.137,.337),(-.180,.304)]
-    def section(off, wing):
-        return [g.pt(x+off,d+dy-wing*max(0,h-.39)*.17+(.034*wing**2 if dy<-.12 else 0),
-                     z+h+wing*(.024 if i<5 or i>8 else -.042*wing))
-                for i,(dy,h) in enumerate(profile)]
-    # Reverse loop so that a cross section has outward winding towards +X.
-    curves = [section(off, wing)[::-1] for off,wing in
-              ((-.224,1),(-.182,.36),(0,0),(.182,.36),(.224,1))]
-    base=len(g.v)
-    for loop in curves:
-        g.v.extend(loop)
-    n=len(curves[0])
-    g.f.append(tuple(range(base+n-1,base-1,-1)))
-    g.f.append(tuple(range(base+4*n,base+5*n)))
-    for i in range(base,base+4*n):
-        j=i+1 if (i-base+1)%n else i+1-n
+def _shell(g, center, mat, low, number):
+    """Polipropileno prensado. Las dos caras comparten el borde vuelto de la carcasa."""
+    # Longitudinal section through the low pans and the separate high-back model.
+    top=.548 if low else .751
+    profile=[(-.226,.332),(-.231,.346),(-.228,.357),(-.217,.369),(-.188,.377),
+             (-.145,.377),(-.072,.363),(.026,.351),(.081,.355),(.112,.365),(.138,.388),
+             (.149,.421),(.156,.459),(.174,top-.045),(.178,top-.018),(.184,top-.006),
+             (.191,top),(.201,top-.001),(.208,top-.008),(.210,top-.023),(.204,top-.053),
+             (.179,.438),(.172,.388),(.151,.359),(.11,.335),(.052,.329),(-.020,.333),
+             (-.127,.345),(-.185,.345),(-.202,.335),(-.210,.328),(-.219,.326)]
+    widths=(-1.,-.985,-.93,-.82,-.61,-.32,0.,.32,.61,.82,.93,.985,1.)
+    def contour(t):
+        wing=abs(t)
+        out=[]
+        for y,h in reversed(profile):
+            v=max(0.,min(1.,(h-.39)/(top-.39)))
+            tip=max(0.,min(1.,(-y-.155)/.075))
+            lip=max(0.,min(1.,(h-top+.069)/.065))
+            bend=wing**2*.034+wing**8*.014
+            height=h + bend*(1-v) - (.026*wing**2+.036*wing**8)*lip
+            height-=.0065*wing**35
+            depth=y+tip*(.051*wing**6)-(.043*wing**2+.011*wing**9)*v
+            out.append((center+t*(.229-.012*v-.005*tip),depth,height))
+        return out
+    start=len(g.v)
+    for t in widths:
+        g.v.extend(contour(t))
+    n=len(profile)
+    last=start+(len(widths)-1)*n
+    g.f.append(tuple(range(start+n-1,start-1,-1)))
+    g.f.append(tuple(range(last,last+n)))
+    g.smooth.update(range(len(g.f),len(g.f)+last-start))
+    for i in range(start,last):
+        j=i+1 if (i-start+1)%n else i+1-n
         g.f.append((i,j,j+n,i+n))
-    g.idx.extend([g.ids.setdefault(mat,len(g.ids))]*(2+4*n))
-    g.box('Hierro',x-.095,x+.095,d-.045,d+.092,z,z+.345)
+    g.idx.extend([g.ids.setdefault(mat,len(g.ids))]*(2+last-start))
+    # The narrow ribs stiffen the moulding. Visible in the reverse views.
+    for side in (-1,1):
+        u=center+.13*side
+        g.prism(mat,u-.005,u+.005,[(.102,.339),(.163,.327),(.194,top-.105),
+                                  (.174,top-.076),(.153,.393)])
+        g.rod('Arandela',(u,-.083,.362),(u,-.083,.378),.010,12)
+        g.rod('Tuerca',(u,-.083,.377),(u,-.083,.379),.007,10)
+        g.box('Arandela',u-.004,u+.004,-.084,-.082,.37895,.3793)
+    g.rod('Taladro',(center,.043,.351),(center,.043,.356),.009,10)
+    # Stamped metal tag on the rear. The seat numbers indicate modelling order.
+    for side in (-1,1):
+        g.rod('Tuerca',(center+side*.033,.201,top-.032),
+                      (center+side*.033,.218,top-.032),.0033,6)
+    g.box('Esmalte',center-.041,center+.041,.206,.215,top-.050,top-.014)
+    for j,digit in enumerate(str(number).zfill(2)):
+        u=center+(.5-j)*.018
+        z=top-.032
+        for k in ('abcdef','bc','abdeg','abcdg','bcfg','acdfg','acdefg','abc','abcdefg','abcdfg')[int(digit)]:
+            if k in 'agd':
+                dz={'a':.0108,'g':0.,'d':-.0108}[k]
+                g.box('Tinta',u-.0058,u+.0058,.2148,.2157,z+dz-.00125,z+dz+.00125)
+            else:
+                dx=.005 if k in 'fe' else -.005
+                dz=.0055 if k in 'bf' else -.0055
+                g.box('Tinta',u+dx-.00125,u+dx+.00125,.2148,.2157,z+dz-.0055,z+dz+.0055)
 
 
 def _seatline(g, rng, a,b,d,z, shade, low):
+    """Linked half-rows keep the sculpted profile editable and inexpensive on disk."""
     n=int((b-a)/.497)
     if n<1:
         return 0
+    pitch=(b-a)/n
+    # Independent steel stems and two real anchors per seat, following the bow.
     for i in range(n):
-        x=a+(i+.5)*(b-a)/n
-        _bench(g,x,d,z,shade+str(rng.randrange(4)),low)
+        x=a+(i+.5)*pitch
+        g.box('Arandela',x-.133,x+.133,d-.088,d+.104,z+.002,z+.016)
+        g.box('Acero pintado',x-.049,x+.049,d-.012,d+.082,z+.014,z+.318)
+        g.box('Hierro',x-.158,x+.158,d-.13,d+.12,z+.302,z+.343)
+        for sign in (-1,1):
+            v=x+sign*.093
+            g.rod('Arandela',(v,d-.017,z+.014),(v,d-.017,z+.020),.024,7)
+            g.rod('Tuerca',(v,d-.017,z+.018),(v,d-.017,z+.035),.015,6)
+    for start in range(0,n,11):
+        count=min(n-start,11)
+        xc=a+(start+count*.5)*pitch
+        # Reuse the mould, with a short sequence of different blues and whites.
+        first=1+start if g.side>0 else n-start-count+1
+        key=(shade,low,count,first)
+        if key not in _CHAIRS:
+            geo=Geo(g.group,1,0)
+            for i in range(count):
+                _shell(geo,(i-(count-1)/2)*.5,shade+str(rng.randrange(4)),low,first+i)
+            obj=geo.flush('Módulo de butacas · '+shade+' · '+str(count))
+            _CHAIRS[key]=obj.data
+        else:
+            obj=bpy.data.objects.new('Butacas · '+shade,_CHAIRS[key])
+            g.group.objects.link(obj)
+        slope=-2*g.bow*g.side*xc/EDGE**2
+        obj.rotation_euler.z=atan2(slope,1)+(pi if g.side<0 else 0)
+        obj.scale.x=min(1.067,pitch*2*hypot(slope,1))
+        obj.location=(xc,g.side*(d+g.bow*(1-(xc/EDGE)**2)),z)
     return n
 
 
@@ -300,7 +560,8 @@ def _cutouts(east,upper):
                for i in range(1,9) if east or i not in (3,4,5,6)]
         if east:
             gates += [(0,4.4,0,10,True)]
-        return gates
+        # La foto de tribuna de 1996 muestra la banda azul sin bocas frontales.
+        return gates if east else []
     if east:
         return [((i-4)*BAY,2.05,11,16,False) for i in (1,3,5,7)]
     return [(-EDGE+BAY*i,1.93,7,13,False) for i in range(1,9)]+[
@@ -333,12 +594,16 @@ def _concrete(g, rows, gaps, tag, upper):
                 g.box('Contrahuella',a,b,d1-.014,d1+.004,previous-.003,z-.052)
                 g.box('Junta',a,b,d1-.017,d1+.003,previous-.005,previous+.044)
             g.box('Piedra gastada' if standing else 'Canto',a,b,d1-.022,d1+.028,z-.055,z+.003)
-        for i in range(1,9):
-            x=-EDGE+BAY*i
+        stairs=[(-EDGE+BAY*i,.53) for i in range(1,9)]
+        if upper and g.side>0 and index<10:
+            stairs += [(-EDGE+BAY*(i+.5),.338) for i in range(0,9,2)]
+        elif not upper and g.side<0 and index<9:
+            stairs += [(-EDGE+BAY*(i+.5),.338) for i in range(9)]
+        for x,half in stairs:
             if any(lo-.5<x<hi+.5 for lo,hi in removed):
                 continue
             if index and z-previous>.22:
-                g.box('Peldaños',x-.53,x+.53,d1-(d2-d1)*.43,d1,
+                g.box('Peldaños',x-half,x+half,d1-(d2-d1)*.43,d1,
                       previous-.016,(previous+z)*.5)
     first,last=rows[0],rows[-1]
     if not upper:
@@ -368,16 +633,51 @@ def _portals(g,rows,gaps,tag,upper):
             g.box('Vano',a,b,d2+3.73,d2+3.85,0,z2+.62)
             g.box('Interior',a,b,d2,d2+3.8,2.48,2.60)
         elif not live:
-            _strip(g,a,b,d1,d2+1.6,z,z-.42,.21,'Solera')
-            g.box('Interior',a,b,d2+1.56,d2+1.76,z-.45,z2-.18)
+            # Leave an open reveal, receding stair and landing instead of a dark cap.
+            depth=d2-d1
+            steps=max(4,round((depth-.48)/.31))
+            span=(depth-.48)/steps
+            g.box('Solera',a,b,d1-.012,d1+.49,z-.26,z+.004)
+            for j in range(steps):
+                u=d1+.48+j*span
+                level=z-.145*(j+1)
+                g.box('Peldaños',a,b,u,u+span,level-.23,level)
+                g.box('Piedra gastada',a,b,u-.014,u+.038,level-.047,level+.003)
+            g.box('Solera',a,b,d2,d2+1.61,level-.22,level)
+            g.box('Interior',a,b,d2+1.56,d2+1.76,level-.22,z2-.18)
+            g.box('Portón',a+.08,b-.08,d2+1.49,d2+1.57,level,level+2.18)
+            for k in range(9):
+                u=a+.14+k*(w-.28)/8
+                g.box('Hierro',u-.019,u+.019,d2+1.45,d2+1.51,level+.06,level+2.11)
+            g.box('Galería',a+.32,b-.32,d2+1.414,d2+1.456,level+2.21,level+2.275)
+            for edge in (a,b):
+                g.box('Interior',edge-.082,edge+.082,d1+.24,d2+1.59,level-.23,z+.06)
+                v=edge+(.154 if edge==a else -.154)
+                g.rod('Pasamanos',(v,d1+.45,z+.9),(v,d2,level+.9),.027,9)
         for edge in (a,b):
             g.prism('Pórticos',edge-.078,edge+.078,[(d1,z-.12),
                      (d2+1.64,z-.47),(d2+1.64,z2+.2),(d2,z2+.24),(d1,z+.33)])
             _run_rail(g,edge,d1,d2,z,z2,.94)
         _rail(g,a-.1,b+.1,d2+.06,z2,.93)
         if upper or (g.side>0 and not tunnel):
-            g.box('Marfil',a-.08,b+.08,d2-.025,d2+.016,z2-.20,z2+.73)
-            g.label('DANI' if g.side<0 else 'ESPAÑOL','Óxido',x,d2-.052,z2+.26,w*.83,.51)
+            # Hoardings stand on the parapet. The open aperture remains below.
+            name='DANI' if g.side<0 else 'ESPETEC'
+            g.box('Carpintería',a-.085,b+.085,d2-.056,d2+.024,z2-.16,z2+.762)
+            g.box('Marfil',a-.055,b+.055,d2-.066,d2-.055,z2-.127,z2+.734)
+            g.box('Ribete',a+.041,b-.041,d2-.076,d2-.064,z2-.028,z2+.025)
+            for u in (a+.025,b-.025):
+                for h in (z2-.074,z2+.68):
+                    g.rod('Tuerca',(u,d2-.067,h),(u,d2-.083,h),.018,6)
+            g.label(name,'Óxido',x,d2-.085,z2+.349,w*.86,.49 if g.side<0 else .349,style='cursiva')
+        elif tunnel:
+            # Slab cheeks with blue skirting, return strip and recessed ceiling tubes.
+            for edge in (a,b):
+                u=edge+(.084 if edge==a else -.084)
+                g.box('Portón',u-.014,u+.014,d1,d2+3.63,.02,.865)
+                g.box('Esmalte',u-.02,u+.02,d1,d2+3.63,.783,.826)
+            for y in (d2+.49,d2+1.89,d2+3.21):
+                g.box('Carpintería',a+.9,b-.9,y-.083,y+.083,2.36,2.48)
+                g.box('Galería',a+1.,b-1.,y-.060,y+.06,2.35,2.36)
     g.flush(tag+' · Bocas de acceso y antepechos')
 
 
@@ -391,6 +691,9 @@ def _seats(g,rows,gaps,tag,east,upper):
             if d2-d1>.99 or (upper and not east):
                 continue
             holes=[(x-w*.5-.21,x+w*.5+.21) for x,w,lo,hi,_ in gaps if lo<=idx<hi]
+            if (upper and east and i%2==0 and idx<10) or (not east and not upper and idx<9):
+                c=(left+right)*.5
+                holes.append((c-.365,c+.365))
             if upper:
                 color='Perico' if i%2==0 else 'Blanco'
             else:
@@ -438,11 +741,28 @@ def _protection(g,rows,east,upper,tag):
         for j in range(73):
             x=-EDGE+2*EDGE*j/72
             g.rod('Malla',(x,d,z-.28),(x,d,z+2.7),.022,5)
+        for i in range(1,360):
+            if i%5:
+                x=-EDGE+2*EDGE*i/360
+                g.rod('Malla',(x,d,z-.11),(x,d,z+2.67),.0058,4)
         for j in range(12):
             h=z+.18+j*.225
             for i in range(24):
                 a=-EDGE+EDGE*i/12
                 g.rod('Malla',(a,d,h),(a+EDGE/12,d,h),.0065,4)
+        # Individual U-shaped bars continue above the first cross aisle.
+        for i in range(9):
+            u=-EDGE+(i+.5)*BAY
+            for idx in range(7,15):
+                d,e,z=rows[idx]
+                for x in (u-.48,u+.48):
+                    points=[(x,d+.083,z),(x,d+.083,z+.716),(x,d+.11,z+.77),
+                            (x,d+.17,z+.802),(x,e-.18,z+.802),(x,e-.112,z+.77),
+                            (x,e-.075,z+.716),(x,e-.075,z)]
+                    for p,q in zip(points,points[1:]):
+                        g.rod('Pasamanos',p,q,.023,8)
+                    for t in (d+.083,e-.075):
+                        g.rod('Arandela',(x,t,z),(x,t,z+.029),.041,8)
         for j in range(12):
             x=-EDGE+(j+.5)*EDGE/6
             for idx in (19,24):
@@ -512,14 +832,30 @@ def _ribbon(g,rows,east):
         for i in range(32):
             a=-EDGE+i*EDGE/16
             b=a+EDGE/16
-            _strip(g,a,b,d-2.16,d-.17,z-.98,z-.76,.058,'Visera')
-            _strip(g,a-.04,a+.04,d-2.19,d-.10,z-.92,z-.70,.15,'Hierro')
+            # Profiled, translucent fibre sheeting under the west cantilever.
+            # Individual folds catch the late light. Transverse mullions remain visible.
+            for j in range(72):
+                left=a+(b-a)*j/72
+                right=a+(b-a)*(j+1)/72
+                rise=.017*sin(pi*j*.5)
+                end=.017*sin(pi*(j+1)*.5)
+                def fold(u,offset):
+                    return [g.pt(u,d-2.16,z-.98+offset-.014),g.pt(u,d-.17,z-.76+offset-.014),
+                            g.pt(u,d-.17,z-.76+offset),g.pt(u,d-2.16,z-.98+offset)]
+                g._ring('Visera',fold(left,rise),fold(right,end))
+            _strip(g,a-.043,a+.043,d-2.19,d-.10,z-.944,z-.723,.155,'Hierro')
+            _strip(g,a-.064,a+.064,d-2.19,d-.10,z-1.074,z-.854,.025,'Trama')
+            for j in range(3):
+                yy=d-2.10+j*.85
+                level=z-.992+j*.093
+                g.box('Trama',a,b,yy-.033,yy+.033,level-.071,level-.015)
+                g.rod('Tuerca',(a,yy,level-.18),(a,yy,level-.135),.027,6)
         g.box('Hierro',-EDGE,EDGE,d-2.2,d-2.10,z-1.04,z-.92)
         g.box('Canto',-EDGE,EDGE,d-.34,d-.25,z-.56,z+.33)
     if east:
         panels=[('Marfil','Azul','Caixa de Sabadell'),('Ocre','Tinta','MOTOR REPRIS'),
                 ('Marfil','Óxido','DANI'),('Azul','Marfil','Banc Sabadell'),
-                ('Marfil','Azul','R.C.D. ESPANYOL'),('Óxido','Marfil','Caixa de Terrassa'),
+                ('Marfil','Azul','R.C.D. ESPANYOL'),('Óxido','Marfil','Caixa de Sabadell'),
                 ('Marfil','Óxido','DANI'),('Ocre','Tinta','MOTOR REPRIS'),
                 ('Marfil','Azul','Caixa de Sabadell')]
     else:
@@ -534,7 +870,17 @@ def _ribbon(g,rows,east):
         g.box(bg,a+.012,b-.012,d-.392,d-.341,z-.51,z+.31)
         if name:
             # Each panel is almost planar. Place the baseline tangentially.
-            g.label(name,fg,(a+b)/2,d-.438,z-.105,BAY-.78,.608)
+            style=('cursiva' if name=='DANI' else 'serif' if 'Caixa' in name
+                   else 'estrecha' if 'REPRIS' in name else 'anuncio')
+            length=BAY*(.49 if name=='DANI' else .87)
+            g.label(name,fg,(a+b)/2,d-.447,z-.105,length,.58,style=style)
+        for j in range(5):
+            u=a+j*BAY/4
+            g.box('Chapa mate',u-.014,u+.014,d-.402,d-.384,z-.51,z+.307)
+            for v in (z-.457,z+.257):
+                g.rod('Tuerca',(u,d-.417,v),(u,d-.401,v),.012,6)
+        for v in (z-.54,z+.308):
+            g.box('Chapa mate',a,b,d-.427,d-.35,v,v+.034)
     g.flush(('Este' if east else 'Oeste')+' · Frente y publicidad del voladizo')
 
 
@@ -584,6 +930,60 @@ def _supports(g,rows,upper,east,tag):
     g.flush(tag+' · Pórticos y nervios')
 
 
+def _gate(g,d,a,b):
+    """Porcelain enamel, rolled return at the perimeter and external iron latches."""
+    x=ENTRY_X
+    g.box('Hierro',x-1.91,x+1.91,d+.387,d+.485,3.028,3.881)
+    g.box('Esmalte',x-1.894,x+1.894,d+.483,d+.52,3.046,3.864)
+    g.box('Ribete',x-1.868,x+1.868,d+.519,d+.537,3.072,3.84)
+    g.box('Azul',x-1.831,x+1.831,d+.536,d+.545,3.109,3.803)
+    g.label('PREFERÈNCIA','Esmalte',x,d+.551,3.468,3.191,.475,True,'rotulo')
+    for v in (x-1.784,x+1.784):
+        for h in (3.169,3.749):
+            g.rod('Arandela',(v,d+.544,h),(v,d+.559,h),.021,12)
+            g.rod('Tuerca',(v,d+.557,h),(v,d+.568,h),.014,6)
+    # The gate slides behind the narrow pedestrian leaves. Steel angles, brackets,
+    # bottom track, bolts and blue infill panels remain visible at walking height.
+    for left,right in ((a,x-1.09),(x+1.09,b)):
+        for h in (.086,1.22,2.71):
+            g.box('Carpintería',left,right,d+.197,d+.244,h,h+.065)
+            g.box('Hierro',left,right,d+.204,d+.249,h,h+.015)
+            for j in range(max(1,int((right-left)/.34))):
+                v=left+.079+j*.34
+                g.rod('Tuerca',(v,d+.242,h+.038),(v,d+.264,h+.038),.013,6)
+        g.box('Hierro',left,right,d+.192,d+.226,-.114,-.043)
+        g.box('Carpintería',left,right,d+.186,d+.25,2.962,3.009)
+    for side in (-1,1):
+        u=x+1.053*side
+        g.box('Portón',u-.075,u+.075,d+.119,d+.234,-.11,2.741)
+        for z in (.226,1.383,2.502):
+            g.box('Carpintería',u-.079,u+.079,d+.235,d+.271,z-.073,z+.073)
+            for sign in (-1,1):
+                g.rod('Tuerca',(u+.056*sign,d+.271,z),(u+.056*sign,d+.289,z),.012,6)
+            g.rod('Hierro',(u,d+.302,z-.136),(u,d+.302,z+.136),.034,14)
+            g.rod('Tuerca',(u,d+.302,z-.063),(u,d+.302,z+.018),.039,14)
+        h=x+side*1.25
+        for z in (.865,1.172):
+            g.rod('Arandela',(h,d+.177,z),(h,d+.271,z),.044,12)
+            g.rod('Carpintería',(h,d+.20,z),(h,d+.367,z),.022,10)
+        g.rod('Acero',(h,d+.367,.846),(h,d+.367,1.191),.024,12)
+    # A notice board beside the access, proportioned from the late-century format.
+    v=x+2.465
+    g.box('Carpintería',v-.441,v+.441,d+.256,d+.299,1.102,2.399)
+    g.box('Esmalte',v-.419,v+.419,d+.296,d+.308,1.124,2.379)
+    g.box('Ribete',v-.39,v+.39,d+.307,d+.313,2.089,2.352)
+    g.label('SOCIS','Marfil',v,d+.317,2.217,.501,.149,True,'rotulo')
+    for phrase,h,width,size in [('ACCÉS',1.953,.481,.139),('AMB CARNET',1.753,.612,.104),
+                                ('R.C.D. ESPANYOL',1.257,.629,.063)]:
+        g.label(phrase,'Tinta',v,d+.32,h,width,size,True,'estrecha')
+    g.box('Ribete',v-.288,v+.203,d+.312,d+.325,1.471,1.524)
+    for direction in (-1,1):
+        g.rod('Ribete',(v-.277,d+.32,1.5),(v-.147,d+.32,1.5+direction*.097),.029,8)
+    for u in (v-.375,v+.375):
+        for z in (1.177,2.315):
+            g.rod('Tuerca',(u,d+.31,z),(u,d+.334,z),.013,6)
+
+
 def _facade(g,rows,east):
     d=rows[-1][1]
     h=rows[-1][2]
@@ -618,8 +1018,7 @@ def _facade(g,rows,east):
                 for z in (.16,1.35,2.74):
                     g.box('Acero',lo,hi,d+.17,d+.212,z,z+.052)
             g.box('Hierro',a,b,d-.08,d+.15,2.70,3.14)
-            g.box('Azul',ENTRY_X-1.85,ENTRY_X+1.85,d+.42,d+.52,3.045,3.794)
-            g.label('PREFERÈNCIA','Marfil',ENTRY_X,d+.535,3.43,3.13,.45,True)
+            _gate(g,d,a,b)
         elif i%3==0 or i%3==2:
             g.box('Vano',a,b,d-.08,d+.01,-.06,3.12)
             g.box('Portón',a+.1,b-.1,d+.015,d+.14,.035,2.88)
@@ -636,7 +1035,7 @@ def _facade(g,rows,east):
                 number={0:13,2:11,3:9,5:5,6:3}[i]
                 g.label(str(number),'Marfil',x,d+.47,3.53,1.02,.54,True)
             else:
-                g.label('ACCÉS','Marfil',x,d+.47,3.53,1.04,.37,True)
+                g.label('ACCÉS','Marfil',x,d+.47,3.53,1.01,.39,True,style='rotulo')
         else:
             g.box('Ladrillo',a,b,d-.06,d+.15,-.2,3.18)
             g.box('Canto',a+.49,b-.49,d+.15,d+.17,.92,2.49)
@@ -656,7 +1055,22 @@ def _facade(g,rows,east):
                     z=ht-.77+j*.135
                     g.box('Acero',x-1.84,x+1.84,d+.21,d+.33,z,z+.038)
         if i%2==0:
-            g.rod('Acero',(a-.11,d+.4,-.02),(a-.11,d+.4,h+.75),.071,8)
+            px=a-.11
+            g.rod('Conducto',(px,d+.506,-.16),(px,d+.506,h+.74),.079,12)
+            for z in (1.,3.72,5.98,8.53,11.19,13.70,16.27):
+                g.rod('Carpintería',(px,d+.506,z-.047),(px,d+.506,z+.046),.093,12)
+                g.rod('Arandela',(px,d+.158,z),(px,d+.473,z),.026,8)
+                g.box('Hierro',px-.137,px+.137,d+.487,d+.521,z-.031,z+.031)
+            g.rod('Hierro',(px,d+.506,-.16),(px,d+.506,.67),.088,12)
+        for level in (3.44,7.06,10.86):
+            for ht in (level-.003,level+.724):
+                g.box('Baldosa',a,b,d+.256,d+.286,ht,ht+.052)
+            for edge in (a,b):
+                g.box('Canto',edge-.051,edge+.051,d+.255,d+.34,level+.055,level+.72)
+        for ht in (3.18,7.025):
+            g.rod('Aislante',(a-.2,d+.36,ht),(b+.2,d+.36,ht),.018,7)
+            for v in (a+.24,x,b-.24):
+                g.rod('Trama',(v,d+.216,ht),(v,d+.381,ht),.027,7)
         if i in (2,5,8,11,14):
             for j in range(2):
                 zz=3.44+3.62*j
@@ -666,7 +1080,12 @@ def _facade(g,rows,east):
                     z=zz+(k+1)*3.62/20
                     g.box('Cemento',xx-.152,xx+.152,d-2.6,d-.99,z-.31,z)
                 for dep in (d-2.57,d-1.04):
-                    g.rod('Hierro',(x-direct*3.04,dep,zz+.9),(x+direct*3.04,dep,zz+4.52),.043)
+                    for up in (.46,.928):
+                        g.rod('Hierro',(x-direct*3.04,dep,zz+up),(x+direct*3.04,dep,zz+3.62+up),.032,8)
+                    for j in range(21):
+                        u=x+direct*(j-10)*.304
+                        rise=zz+3.62*j/20
+                        g.rod('Hierro',(u,dep,rise-.08),(u,dep,rise+.928),.02,7)
     if not east:
         # Narrow vent visible above the last rows of the uncovered west end.
         g.box('Hierro',-EDGE,EDGE,d-.244,d-.193,h+.17,h+.47)
@@ -688,6 +1107,48 @@ def _facade(g,rows,east):
             g.box('Pórticos',x-.32,x+.32,d+2.1,d+2.81,-.08,3.88)
         g.box('Viga',-16.15,16.15,d+.35,d+3.48,3.41,3.83)
     g.flush(('Este' if east else 'Oeste')+' · Fachada porticada y accesos')
+
+
+def _floodlight(g,x,front,number):
+    """A bank of suspended metal-halide luminaires, each aimed down at the pitch.
+
+    Cruces identifies the metal-halide system, not a measured housing drawing.
+    Model the visible reflector, yoke, ballast cover, clips and the looping cable.
+    """
+    beta=.495+.035*cos(number*.83)
+    C,S=cos(beta),sin(beta)
+    def p(u,v,t):
+        return x+u,front+.21-S*v+C*t,22.47+C*v+S*t
+    def rim(w,h,t,fillet=.032):
+        r=fillet
+        return [p(u,v,t) for u,v in ((-w,-h+r),(-w,h-r),(-w+r,h),(w-r,h),
+                                      (w,h-r),(w,-h+r),(w-r,-h),(-w+r,-h))]
+    g._ring('Carpintería',rim(.361,.345,.041),rim(.242,.217,.451),False)
+    g._ring('Trama',rim(.242,.217,.449),rim(.232,.213,.507))
+    g._ring('Arandela',rim(.374,.36,.012),rim(.374,.36,.066),False)
+    g._ring('Chapa mate',rim(.371,.359,.013),rim(.339,.327,-.008),False)
+    g._ring('Aislante',rim(.339,.327,-.008),rim(.32,.31,.003),False)
+    g._ring('Reflector',rim(.324,.312,.001),rim(.265,.226,.107),False)
+    g._ring('Lente',rim(.265,.226,.108),rim(.129,.104,.213),False)
+    g._ring('Reflector',rim(.131,.105,.212),rim(.128,.102,.238))
+    for v in (-.197,-.09,.09,.197):
+        g.rod('Reflector',p(-.278,v,.092),p(.278,v,.092),.012,8)
+    g.rod('Descarga',p(-.225,0,.074),p(.225,0,.074),.027,10)
+    for side in (-1,1):
+        g.rod('Porcelana',p(side*.224,0,.074),p(side*.298,0,.074),.042,9)
+        g.rod('Hierro',p(side*.237,.018,.224),p(side*.411,.018,.224),.069,10)
+        g.rod('Tuerca',p(side*.411,.018,.224),p(side*.434,.018,.224),.038,6)
+        g.box('Carpintería',x+side*.392-.023,x+side*.392+.023,front+.348,front+.465,22.55,23.154)
+        for v in (-.252,.252):
+            g.rod('Tuerca',p(side*.353,v,-.007),p(side*.353,v,.028),.014,6)
+        for t in (-.194,-.072,.072,.194):
+            g.rod('Trama',p(side*.21,t,.512),p(side*.057,t,.512),.013,6)
+    g.box('Carpintería',x-.413,x+.413,front+.347,front+.467,23.101,23.155)
+    g.box('Acero',x-.064,x+.064,front+.349,front+.461,23.131,23.347)
+    cable=[p(.132,-.065,.499),p(.16,-.107,.588),p(.22,-.093,.637),
+           p(.303,.003,.636),p(.327,.233,.515),(x+.247,front+.59,23.261)]
+    for a,b in zip(cable,cable[1:]):
+        g.rod('Aislante',a,b,.013,6)
 
 
 def _roof(g):
@@ -741,12 +1202,23 @@ def _roof(g):
             g.rod('Hierro',(x,front+.18,21.46),(x,front+1.93,h(front+1.93)-.25),.042)
     for i in range(78):
         x=-EDGE+.91+(2*EDGE-1.82)*i/77
-        g.box('Trama',x-.35,x+.35,front+.23,front+.77,22.24,22.94)
-        g.box('Acero',x-.026,x+.026,front+.37,front+.48,22.91,23.31)
-        g.prism('Acero',x-.33,x+.33,[(front+.06,22.85),(front+.38,22.24),
-                                      (front+.49,22.31),(front+.17,22.91)])
-        g.prism('Proyector',x-.26,x+.26,[(front+.075,22.801),(front+.342,22.288),
-                                          (front+.375,22.314),(front+.11,22.83)])
+        _floodlight(g,x,front,i)
+    # Return rail, anti-slip catwalk, service cable trunk and pendant lights
+    # visible from the upper tiers. The near row of floodlights remains unlit.
+    _rail(g,-EDGE-.27,EDGE+.27,front+1.064,21.56,.88,'Trama')
+    g.box('Carpintería',-EDGE-.24,EDGE+.24,front+.521,front+.723,23.212,23.306)
+    for i in range(120):
+        x=-EDGE+2*EDGE*i/119
+        g.box('Hierro',x-.026,x+.026,front+.16,front+1.09,21.413,21.468)
+    for k in range(15):
+        x=-EDGE+(k+.5)*EDGE*2/15
+        y=48.155
+        g.rod('Aislante',(x,y,h(y)-.18),(x,y,20.706),.012,7)
+        g.rod('Carpintería',(x,y,20.97),(x,y,20.79),.092,12)
+        g.rod('Chapa mate',(x,y,20.827),(x,y,20.753),.181,14)
+        g.rod('Galería',(x,y,20.75),(x,y,20.662),.104,14)
+        for delta in (-.155,.155):
+            g.rod('Aislante',(x+delta,y,20.767),(x+delta*.52,y,20.652),.007,6)
     for x in (-EDGE-.26,EDGE+.26):
         _strip(g,x-.055,x+.055,front,back,h(front)+.049,h(back)+.049,.37,'Acero')
         for d in (front+.21,front+1.03):
@@ -759,6 +1231,8 @@ def _roof(g):
 def build():
     """Create both long stands and return their editable collections."""
     _materials()
+    for key in ('Portón','Acero pintado','Hierro','Carpintería','Pasamanos','Azul','Esmalte'):
+        _age(_M[key], .96 if key in ('Portón','Hierro') else .62)
     stands=[]
     for side, title in ((-1,'Oeste · Tribuna principal'),(1,'Este · Preferencia cubierta')):
         group=_collection(title)
@@ -782,6 +1256,7 @@ def build():
                 if east:
                     _roof(g)
                     _entrance(group)
+    _finish_signs()
     return stands
 
 
@@ -810,7 +1285,9 @@ def _entrance(group):
     """Continuous pedestrian cut from the eastern apron, through bay 3."""
     _surface('Pintura de zócalo','375677',.54,weather=.29)
     _surface('Revoco de paso','D3CDB9',.84,weather=.46)
-    _surface('Tubo','FFF2DC',.26,glow=3.4)
+    _age(_M['Pintura de zócalo'],.90,False)
+    _age(_M['Revoco de paso'],.68,False)
+    _surface('Tubo','FFF2DC',.26,glow=4.7)
     _surface('Borde de escalón','C9B367',.69,weather=.43)
     _surface('Terrazo','98978D',.8,weather=.46)
     g=Geo(group,1,0)
@@ -830,7 +1307,12 @@ def _entrance(group):
             y=59.005+iy*.916
             g.box('Solera' if (ix*3+iy)%11==2 else 'Cemento',
                   x0,x0+1.197,y,y+.907,h0-.04,h0)
-    g.box('Terrazo', x-1.10,x+1.10,start,59.006,h0-.144,h0)
+    g.box('Junta',x-1.10,x+1.10,start,59.006,h0-.144,h0-.012)
+    for i in range(5):
+        for j in range(10):
+            u=x-1.0+i*.4
+            v=start+(59.006-start)*j/10
+            g.box('Terrazo',u+.002,u+.398,v+.002,v+.400,h0-.034,h0)
     g.box('Hierro',x-1.10,x+1.10,59.22,59.34,h0,h0+.003)
     for i in range(44):
         xx=x-1.1+i*.05
@@ -841,7 +1323,16 @@ def _entrance(group):
         z=h0+(i+1)*dh
         g.box('Terrazo',x-.964,x+.964,y-ds,y,z-dh-.225,z)
         g.box('Canto',x-.961,x+.961,y-.049,y+.013,z-.041,z+.002)
-        g.box('Junta',x-.911,x+.911,y-.089,y-.072,z,z+.0018)
+        for k in range(3):
+            y0=y-.082-k*.014
+            g.box('Junta',x-.92,x+.92,y0-.007,y0,z,z+.0018)
+        joint=x+(-.326 if i%2 else .207)
+        g.box('Junta',joint-.002,joint+.002,y-ds,y+.011,z,z+.0018)
+        g.box('Canto',x-.889,x+.889,y+.002,y+.005,z-dh+.018,z-dh+.029)
+        for sign in (-1,1):
+            v=x+.82*sign
+            g.box('Baldosa',v-.026,v+.026,y-.238,y-.018,z,z+.003)
+            g.rod('Tuerca',(v,y-.164,z+.001),(v,y-.164,z+.007),.013,8)
         if i in (0,ENTRY_STEPS-1):
             g.box('Borde de escalón',x-.914,x+.914,y-.055,y-.009,z+.002,z+.004)
     # Short landing ties into the bowed transversal passage, with a tiny overlap.
@@ -849,7 +1340,7 @@ def _entrance(group):
     for j in range(4):
         y=front+.46+j*.585
         g.box('Solera',x-.87,x+.87,y,y+.008,h1-.001,h1+.0004)
-    g.flush('Este · Umbral y 18 peldaños del acceso')
+    g.flush('Este · Umbral y 18 peldaños del acceso',.0023)
 
     # A coffered passage between the bearing frames. Painted waist-height
     # dado, exposed pipes, open gate leaves, tubular handles and a landing.
@@ -887,10 +1378,84 @@ def _entrance(group):
         for yy in (57.23,55.45,54.08,52.36):
             zz=2.493+max(0,55.39-yy)*.426
             g.rod('Hierro',(x+offset,yy,zz-.048),(x+offset,yy,zz+.145),.029,6)
-    _entry_lamp(g,57.26,2.646,42)
+    _inside(g)
+    _entry_lamp(g,57.26,2.646,35)
     _entry_lamp(g,54.65,2.721,43)
     _entry_lamp(g,52.02,3.87,52)
-    g.flush('Este · Pasillo, zócalo, pasamanos y luminarias')
+    g.flush('Este · Pasillo, zócalo, pasamanos y luminarias',.0017)
+
+
+def _inside(g):
+    """Servicios, flechas de orientación y huellas de uso del paso de Preferència."""
+    x=ENTRY_X
+    # Conduits rise from a fuse box, branch at junction boxes and feed the lamps.
+    for sign in (-1,1):
+        u=x+sign*.823
+        for delta in (0,.049):
+            g.rod('Conducto',(u,58.85,2.277+delta),(u,55.325,2.277+delta),.014,10)
+            g.rod('Conducto',(u,55.325,2.277+delta),(u,51.24,4.018+delta),.014,10)
+        for d in (58.23,57.26,56.1,54.72,53.18,52.01):
+            z=2.293+max(0,55.325-d)*.426
+            g.box('Carpintería',u-.02,u+.02,d-.022,d+.022,z-.054,z+.079)
+            if d in (57.26,54.72,52.01):
+                g.box('Chapa mate',u-.037,u+.037,d-.078,d+.078,z-.079,z+.082)
+                g.rod('Aislante',(u,d,z+.061),(u,d,z+.238),.017,9)
+                g.rod('Conducto',(u,d,z+.238),(x+sign*.69,d,z+.238),.014,8)
+        # Inlaid skirting and a narrow shadow break at the junction with the wall.
+        for j in range(8):
+            y=55.14+j*.475
+            g.box('Baldosa',u+sign*.017-.009,u+sign*.017+.009,y+.003,y+.471,-.126,.007)
+        for y in (57.2,55.67):
+            g.rod('Tuerca',(u,y,.53),(u-sign*.036,y,.53),.012,8)
+        # The enamelled direction boards face the stairs. Seat ranges are estimates.
+        mid=56.84 if sign<0 else 52.97
+        h=1.651 if sign<0 else 2.76
+        u=x+sign*.846
+        g.box('Carpintería',u-.018,u+.018,mid-.687,mid+.687,h-.258,h+.258)
+        g.box('Esmalte',u-.024,u+.024,mid-.671,mid+.671,h-.237,h+.237)
+        face=u-sign*.028
+        g.box('Azul',face-.004,face+.004,mid-.64,mid+.64,h-.211,h+.211)
+        turn=-sign*pi/2
+        g.label('PREFERÈNCIA' if sign<0 else 'GRADERIA','Esmalte',face-sign*.012,
+                mid+.144,h,.858,.165,style='rotulo',turn=turn)
+        for s in (-1,1):
+            g.rod('Esmalte',(face-sign*.012,mid-.541,h),(face-sign*.012,mid-.421,h+s*.104),.024,9)
+        g.rod('Esmalte',(face-sign*.012,mid-.533,h),(face-sign*.012,mid-.341,h),.023,9)
+        for y in (mid-.623,mid+.623):
+            for zh in (h-.193,h+.193):
+                g.rod('Tuerca',(face,y,zh),(face-sign*.016,y,zh),.008,7)
+    u=x+.813
+    g.box('Hierro',u-.066,u+.062,57.609,58.215,1.087,1.94)
+    g.box('Chapa mate',u-.082,u-.062,57.63,58.19,1.111,1.914)
+    for i in range(7):
+        z=1.806-i*.024
+        g.box('Hierro',u-.09,u-.079,57.718,58.096,z,z+.009)
+    g.rod('Latón',(u-.088,58.092,1.345),(u-.103,58.092,1.345),.026,12)
+    for y in (57.768,57.916,58.077):
+        g.rod('Conducto',(u,y,1.939),(u,y,2.325),.016,9)
+    # A caged emergency fixture is deliberately kept clear of the walking envelope.
+    for y,z in ((55.61,2.363),(51.68,4.063)):
+        u=x-.764
+        g.box('Carpintería',u-.039,u+.055,y-.142,y+.142,z-.087,z+.094)
+        g.box('Salida',u-.049,u+.072,y-.121,y+.121,z-.062,z+.067)
+        for j in range(5):
+            v=y-.114+j*.057
+            g.rod('Hierro',(u+.078,v,z-.072),(u+.078,v,z+.077),.005,6)
+    # The risers end in closed bends at the concrete. Leave a visible socket.
+    for side in (-1,1):
+        for delta in (0,.049):
+            v=x+side*.823
+            z=4.018+delta
+            g.rod('Conducto',(v,51.24,z),(v+side*.082,51.188,z+.017),.015,10)
+        g.box('Carpintería',v-.026,v+.026,51.19,51.35,3.972,4.106)
+    # Thin exposed pipe work descending to the wall on the street side.
+    g.rod('Conducto',(x+.851,58.666,.058),(x+.851,58.666,2.453),.022,10)
+    for d,z in ((57.26,2.646),(54.65,2.721),(52.02,3.87)):
+        for j in range(11):
+            u=x-.583+.1166*j
+            g.rod('Carpintería',(u,d-.127,z-.134),(u,d+.127,z-.134),.004,7)
+        for side in (-1,1):
+            g.rod('Carpintería',(x-.6,d+.114*side,z-.132),(x+.6,d+.114*side,z-.132),.006,8)
 
 
 def _smooth(a,b,y):
