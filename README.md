@@ -2,21 +2,27 @@
 
 **Barcelona · RCD Espanyol · Temporada 1996/97**
 
-Maqueta de estudio 01 para Blender 4.4. La visita empieza en la calle, atraviesa la entrada de Preferència, sube dieciocho escalones y sale a la grada con el marcador de Gol Sud a la izquierda.
+Reconstrucción 02 para Blender 4.4. La visita empieza en la calle, atraviesa la entrada de Preferència, sube dieciocho escalones y sale a la grada con el marcador de Gol Sud a la izquierda.
 
-![Sarrià y el barrio de Can Ràbia](renders/Sarria-01.png)
+![Desde la grada cubierta de Preferència](renders/Sarria-03.png)
 
 [Descargar la maqueta](https://github.com/lucas-bernat/sarria/raw/refs/heads/main/Sarria-1997.blend) · [Ver el vídeo de 24 segundos](https://github.com/lucas-bernat/sarria/raw/refs/heads/main/Volver-a-Sarria.mp4) · [Abrir la galería](renders/) · [Consultar la recreación sonora](audio/LEEME.md)
+
+## Pasear con el aficionado
+
+[Descarga el proyecto completo](https://github.com/lucas-bernat/sarria/archive/refs/heads/main.zip) y descomprime la carpeta. En macOS con Blender instalado, abre **Explorar-Sarria.command**. Mantén **W** para entrar por Preferència, sube a la pasarela y gira la vista arrastrando con el ratón. Pulsa **2** o **3** y después **E** para sentarte. **C** cambia entre primera y tercera persona. **B** activa el sonido. **P** hace una foto en Cycles y **V** permite verla. [Todos los controles](exploracion/LEEME.md).
+
+Las teclas **1–9** conectan nueve zonas transitables. Algunas quedan separadas por vallas o accesos que no están modelados. Durante el paseo se usa una previsualización ligera. Las imágenes de la galería y las fotos se calculan con mayor detalle en Cycles.
 
 ## Mirar alrededor
 
 [Descarga el visor de 360°](https://github.com/lucas-bernat/sarria/raw/refs/heads/main/Sarria-360.html) y abre el archivo **Sarria-360.html** en el navegador. Las tres vistas están incluidas y funcionan sin servidor. Arrastra para girar, usa la rueda o los botones para cambiar el zoom y pulsa **R** para volver a centrar. Las teclas **1, 2 y 3** cambian entre tribuna, Preferència y césped. Las imágenes son renders de la propia escena.
 
-## Entrar en el estadio
+## Ver la película en Blender o hacer la visita guiada
 
-Abre **Sarria-1997.blend**. El cielo y la pista de sonido están empaquetados. La vista inicial muestra la geometría con colores de material para que puedas moverte con fluidez. Pulsa **Espacio** para reproducir el recorrido. Con **F12** se calcula el fotograma actual en Cycles, con sus texturas e iluminación.
+Abre **Sarria-1997.blend**. El cielo, los mapas de materiales, la gráfica y la pista de sonido están empaquetados. La vista inicial muestra la geometría con colores de material para que puedas moverte con fluidez. Pulsa **Espacio** para reproducir el recorrido. Con **F12** se calcula el fotograma actual en Cycles, con sus texturas e iluminación.
 
-Para hacer la visita a tu ritmo en macOS, descarga el proyecto completo, descomprímelo y abre **Visitar-Sarria.command**. El lanzador usa Blender desde Aplicaciones. También puedes abrir Blender con el archivo y ejecutar **visita.py** desde su editor de texto. El controlador es temporal y no instala extensiones.
+Para seguir el itinerario guiado en primera persona en macOS, descarga el proyecto completo, descomprímelo y abre **Visitar-Sarria.command**. El lanzador usa Blender desde Aplicaciones. También puedes abrir Blender con el archivo y ejecutar **visita.py** desde su editor de texto. El controlador es temporal y no instala extensiones.
 
 | Control | Acción |
 | --- | --- |
@@ -29,15 +35,19 @@ Para hacer la visita a tu ritmo en macOS, descarga el proyecto completo, descomp
 | 4 a 9 | Ver Gol Sud, la visera, la tribuna de pie, el césped, el banquillo y la vista aérea |
 | Esc | Volver a la vista original. Para repetir, pulsa F3 y busca «Visita de Sarrià» |
 
-El paseo se hace en primera persona sobre dos recorridos de la maqueta, en modo sólido. La animación con sonido y la navegación manual son modos independientes. Quedan para una fase posterior el personaje visible, la circulación libre por el recinto y el público.
+El paseo se hace en primera persona sobre dos recorridos de la maqueta, en modo sólido. La animación con sonido y la navegación manual son modos independientes. El aficionado y las nueve zonas se activan con el lanzador de exploración. Se ha recreado el estadio vacío.
 
 ## Las vistas
 
-![Desde la grada cubierta](renders/Sarria-03.png)
+[Foto desde una butaca de Preferència](renders/Desde-la-butaca.png) · [Revisión visual de la reconstrucción](REVISION.md)
+
+![Las siete bocas de Gol Nord frente a la ronda de General Mitre](renders/Sarria-24.png)
 
 [Gol Sud](renders/Sarria-02.png) · [La curva de Mitre](renders/Sarria-06.png) · [El marcador](renders/Sarria-11.png) · [La entrada](renders/Sarria-14.png) · [La salida a la grada](renders/Sarria-16.png) · [El banquillo](renders/Sarria-17.png)
 
-Hay 23 cámaras en la colección **00 Vistas y luz**. Para cambiar de punto de vista, selecciona otra cámara en el listado de objetos y usa **Vista → Cámaras → Establecer objeto activo como cámara** en la vista 3D.
+[Can Ràbia desde el aire](renders/Sarria-01.png) · [Mitre a pie de campo](renders/Sarria-25.png) · [Acera de Tribuna](renders/Sarria-07.png) · [El taxi](renders/Sarria-26.png) · [El escudo de forja](renders/Sarria-27.png) · [El banderín](renders/Sarria-28.png)
+
+Hay 28 cámaras en la colección **00 Vistas y luz**. Para cambiar de punto de vista, selecciona otra cámara en el listado de objetos y usa **Vista → Cámaras → Establecer objeto activo como cámara** en la vista 3D.
 
 - **12** ofrece un sobrevuelo continuo de diez segundos en los fotogramas 1–240.
 - **13** contiene el vídeo completo a 24 fps. El plano aéreo ocupa los fotogramas 1–96. En el 97 se llega a la fachada, en el 255 comienza la escalera y en el 438 se alcanza la grada.
@@ -52,9 +62,11 @@ El estadio está modelado en metros. El círculo central fija el origen. El eje 
 | --- | --- |
 | Planta y orientación | Ortofoto del ICGC del 1 de junio de 1994. Centro estimado en 427538,5 E y 4582779 N, EPSG:25831. Eje longitudinal ≈ 41,5° en sentido horario desde el este de cuadrícula. |
 | Tribunas | Las vistas de época distinguen la visera recta de Preferència con bloques blanquiazules y la tribuna curva descubierta con localidades de pie en la parte alta. La sección construida se aproxima con documentos de distintas reformas. |
-| Fondos | Se han diferenciado la curva de General Mitre y el fondo con el marcador, la cabina y la publicidad de Buckler. Las alturas de las torres y los encuentros entre gradas se han estimado a partir de las fotografías. |
-| Campo y asientos | Se ha trabajado con 105 × 70 m como hipótesis. Las 10.620 butacas modeladas son un recuento geométrico. El estadio también tenía localidades de pie. |
+| Fondos | Se han diferenciado la curva de General Mitre y el fondo con el marcador, la cabina y la publicidad de Buckler. En Gol Nord se conservan las siete bocas paralelas en la grada curva. La profundidad, escaleras y desembarcos son interpretativos. Las alturas de las torres y los encuentros entre gradas se han estimado a partir de las fotografías. |
+| Campo y asientos | Se ha trabajado con 105 × 70 m como hipótesis. Las 10.456 butacas modeladas son un recuento geométrico. El estadio también tenía localidades de pie. |
 | Pasillo y ciudad | La escalera es una ruta plausible que se ha comprobado en 3D. La puerta, los acabados, las fincas, los anexos, los vehículos, la utilería y algunos anuncios son aproximaciones. El barrio lejano es escenografía. |
+
+En la fachada se ha recuperado el escudo calado y el rótulo «R.C.D. ESPAÑOL» según la fotografía antigua. La grafía en junio de 1997 sigue sin confirmar. El barrio toma como referencia el solar casi vacío de la foto aérea de 1996. Los diez turismos y el taxi son interpretaciones con matrículas ficticias. Los anuncios se han reconstruido a partir de fotos de distintos momentos y su orden exacto es incierto.
 
 Para la revisión siguiente conviene contrastar la salida inferior de Preferència, el perfil del anexo de Gol Sud y los rótulos de la última temporada con fotografías fechadas. La longitud del paso, las alturas libres y el número de asientos se refieren a este modelo.
 
@@ -63,7 +75,8 @@ Para la revisión siguiente conviene contrastar la salida inferior de Preferènc
 - © Institut Cartogràfic i Geològic de Catalunya. [Ortofoto territorial](https://www.icgc.cat/es/Geoinformacion-y-mapas/Datos-y-productos/Imagen/Ortofoto-Territorial), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Recorte de 370 × 308 m para la cámara 21](https://geoserveis.icgc.cat/servei/catalunya/orto-territorial/wms?REQUEST=GetMap&VERSION=1.3.0&SERVICE=WMS&CRS=EPSG:25831&BBOX=427348,4582606,427718,4582914&WIDTH=1110&HEIGHT=924&LAYERS=ortofoto_blanc_i_negre_1994-1997&STYLES=&FORMAT=image/jpeg). Se han interpretado los contornos y transformado las coordenadas a los ejes del estadio.
 - Arquitectura Catalana, [ampliación y reforma de 1956](https://www.arquitecturacatalana.cat/es/obras/ampliacio-i-reforma-de-lestadi-de-sarria-del-rcd-espanyol). Eduardo Cruces, [«Estadios Sede»](https://doi.org/10.3989/ic.1981.v33.i333-334-335-336.2207), *Informes de la Construcción*, 1981, pp. 184–185.
 - Estadios de España, [archivo de Sarrià](https://espanaestadios.com/2018/12/10/barcelona-estadi-de-sarria/), [vista aérea de 1996](https://espanaestadios.com/wp-content/uploads/2018/12/espanyol130120a.jpg) y [la última jornada desde la grada](https://espanaestadios.com/wp-content/uploads/2018/12/espanyol210615ilastgame.jpg). RTVE, [último partido oficial en Sarrià](https://img.rtve.es/imagenes/ultimo-partido-oficial-estadio-sarria/1594235427561.jpg).
-- Cielo [Industrial Sunset 02 Pure Sky](https://polyhaven.com/a/industrial_sunset_02_puresky) de Sergej Majboroda y Jarod Guest, Poly Haven, CC0. La luz y el tratamiento atmosférico se ajustan en Blender.
+- [El País, 21 de septiembre de 1997](https://elpais.com/diario/1997/09/21/deportes/874792801_850215.html), testimonio de la presencia del escudo de hierro y el nombre del club en la gradería de poniente.
+- Cielo [Kloofendal 38d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky) de Greg Zaal y Jarod Guest y [14 materiales de Poly Haven](assets/superficies/README.md), CC0. La iluminación se ajusta en Blender. Las vistas 24 y 25 usan una orientación de luz distinta para iluminar el Gol Nord y facilitar la comparación con la fotografía.
 - Sonido de estudio con [tres grabaciones CC0 de Joseph Sardin](audio/LEEME.md) y ambiente sintetizado. La banda sonora recrea la llegada al estadio vacío con 34 pisadas. Las grabaciones originales proceden de otros lugares.
 
 ## Reconstruir y comprobar
@@ -72,19 +85,21 @@ Desde la carpeta del proyecto, con Blender 4.4. En macOS sustituye `blender` por
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P construir.py -- --salida .build/estudio.blend
-blender -b .build/estudio.blend --python-exit-code 1 -P checks/validar_escena.py -P checks/validar_acceso.py -P visita.py
+blender -b .build/estudio.blend --python-exit-code 1 -P checks/validar_escena.py -P checks/validar_acceso.py -P visita.py -P exploracion/explorar.py -P checks/validar_sonido.py
+blender Sarria-1997.blend --python exploracion/explorar.py
 blender Sarria-1997.blend --python visita.py
+blender -b Sarria-1997.blend --python-exit-code 1 -P checks/validar_foto.py
 ```
 
 Los controles comprueban que los recursos están empaquetados, que la cámara recorre los 576 fotogramas y que queda paso libre en la escalera y la pasarela. Se puede reproducir la galería y codificar el vídeo con las herramientas incluidas en Blender.
 
 ```sh
-blender -b Sarria-1997.blend -P render.py -- --vistas 1,2,3,6,9,11,14,16,17 --ancho 2560 --muestras 24
+blender -b Sarria-1997.blend -P render.py -- --vistas 1,2,3,5,6,7,9,11,14,16,17,24,25,26,27,28 --ancho 2560 --muestras 24
 blender -b Sarria-1997.blend -P render.py -- --vistas 21 --ancho 1110 --alto 924 --muestras 16
 blender -b Sarria-1997.blend -P render.py -- --vistas 18,22,23 --ancho 5120 --alto 2560 --muestras 16 --jpg
 python3 panoramas.py
-blender -b Sarria-1997.blend -P render.py -- --animacion --ancho 1280 --muestras 8 --carpeta .build/fotogramas
-blender -b --factory-startup --python-exit-code 1 -P montar.py
+blender -b Sarria-1997.blend -P render.py -- --animacion --ancho 1920 --muestras 6 --carpeta .build/v2/fotogramas
+blender -b --factory-startup --python-exit-code 1 -P montar.py -- --carpeta .build/v2/fotogramas
 blender -b --factory-startup --python-exit-code 1 -P checks/validar_video.py
 ```
 
