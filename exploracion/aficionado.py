@@ -1,12 +1,17 @@
 """Aficionado de Sarrià. Doce piezas, reutilizables en el visor y en las fotos."""
-from math import sin, cos, pi, sqrt, atan2, acos
+from math import sin, cos, pi, sqrt, atan2, acos, exp, ceil
 from mathutils import Vector, Matrix
 import bpy
+from random import Random
 
 PALETA = {
     'marino':'14284C', 'azul':'1655AD', 'vivo':'3576C2', 'blanco':'F2F1E9',
-    'pelo':'30241F', 'mechon':'47332A', 'piel':'C38763', 'mejilla':'B36F50',
-    'sombra':'3E2723', 'labio':'8F4F3B', 'vaquero':'435977', 'costura':'647895',
+    'pelo':'2E201C', 'mechon':'4B332A', 'piel':'B97C5C', 'mejilla':'A9664F',
+    'raiz':'1F1514', 'puntas':'694635', 'tejano':'3E5575', 'hilo':'98805A',
+    'oro':'FFCE51', 'grana':'CE332D', 'escudo':'1283BD', 'bordado':'DBE1D6',
+    'sarga':'265390', 'pespunte':'5578A8', 'canale':'142C51', 'lana':'164381',
+    'nieve':'E2DFD0', 'oscuro':'0F2342',
+    'sombra':'3E2723', 'labio':'8F4F3B', 'vaquero':'344C68', 'costura':'516A88',
     'tejido':'334965', 'suela':'B5BAB7',  'goma':'252C36',
     'lona':'D6D8D2', 'ojal':'939891',
 }
@@ -36,7 +41,21 @@ class Forma:
         self.f.extend((tuple(range(base+n-1,base-1,-1)),tuple(range(fin,fin+n))))
         self.m.extend([tono if isinstance(tono,str) else tono(1,0,n)]*2)
 
-    def perfil(self, filas, tono, n=24, pliegue=None):
+    def perfil(self, filas, tono, n=24, pliegue=None, paso=None):
+        # Los anillos auxiliares dan resolución a los pliegues conservando
+        # el índice de cada banda de la prenda y sus límites de color.
+        if paso:
+            fuente=[tuple(f) if len(f)==5 else (*f,0.,0.) for f in filas]
+            filas=[fuente[0]]
+            bandas=[0]
+            for k,(f,g) in enumerate(zip(fuente,fuente[1:]),1):
+                m=ceil((g[0]-f[0])/paso)
+                for j in range(1,m+1):
+                    filas.append(tuple(u+(v-u)*j/m for u,v in zip(f,g)))
+                    bandas.append(k)
+            if callable(tono):
+                original=tono
+                tono=lambda k,i,n:original(bandas[k],i,n)
         curvas=[]
         for z,rx,ry,*centro in filas:
             x,y=(centro or (0.,0.))
@@ -47,6 +66,7 @@ class Forma:
                 fila.append((x+(rx+dr)*cos(a), y+(ry+dr)*sin(a), z+dz))
             curvas.append(fila)
         self.anillos(curvas,tono)
+        return curvas
 
     def ovalo(self,x,y,z,a,b,c,tono,n=14):
         self.perfil([(z+c*sin(t),a*cos(t),b*cos(t),x,y)
@@ -63,7 +83,8 @@ class Forma:
                 u=eje.orthogonal().normalized()
             u=(u-eje*u.dot(eje)).normalized()
             v=eje.cross(u)
-            anillos.append([tuple(centro+radio*(cos(2*pi*i/n)*u+sin(2*pi*i/n)*v)) for i in range(n)])
+            r=radio[k] if isinstance(radio,tuple) else radio
+            anillos.append([tuple(centro+r*(cos(2*pi*i/n)*u+sin(2*pi*i/n)*v)) for i in range(n)])
         self.anillos(anillos,tono)
 
     def crear(self, actor, nombre):
@@ -85,6 +106,45 @@ class Forma:
         return ob
 
 
+def pliegue(t):
+    """Cresta redonda y valle desplazado, con decaimiento a ambos lados."""
+    return exp(-t*t)-.63*exp(-1.45*(t+1.5)**2)
+
+
+def bordar_escudo(g, situar):
+    """Parche de gorra inspirado en el blasón de 1995. Bordado, sin mapa externo."""
+    # El disco se adapta a la curvatura de la tela. Las tres franjas quedan
+    # recortadas con precisión por el aro, incluso en una foto cercana.
+    def circulo(r,z,tono):
+        g.hilo([situar(r*cos(j*pi/24),r*sin(j*pi/24),z)
+                for j in range(49)],.00075,tono,5)
+    def disco(r,h,tono):
+        g.anillos([[situar(r*cos(j*pi/24),r*sin(j*pi/24),d)
+                   for j in range(48)] for d in (h,h+.00065)],tono)
+    disco(1.,.0012,'grana')
+    # Una superficie curva construida fila a fila evita que el distintivo
+    # atraviese los paneles de la gorra.
+    for k in range(36):
+        t=-.995+k*1.99/36
+        u=t+1.99/36
+        def franja(v,h):
+            w=sqrt(max(0.,1.-v*v))
+            return [situar(.473*(v+q),.473*(q-v),h) for q in (-w,w)]
+        tono='escudo' if abs((t+u)*.5)<.222 or .389<abs((t+u)*.5)<.834 else 'bordado'
+        fila=franja(t,.0035)+franja(u,.0035)[::-1]
+        g.anillos([franja(t,.0025)+franja(u,.0025)[::-1],fila],tono)
+    circulo(1.,.002,'oro')
+    circulo(.685,.003,'bordado')
+    for j in range(28):
+        a=2*pi*j/28
+        g.hilo([situar(r*cos(a),r*sin(a),.0024) for r in (.776,.904)],.00047,'oro',5)
+    for i in (-1,0,1):
+        g.hilo([situar(.31*i+.239*cos(j*pi/10),1.065+.432*sin(j*pi/10),.002)
+                for j in range(11)],.00108,'oro',6)
+    g.hilo([situar(x,1.065-.108*x*x,.002) for x in (-.48,0,.48)],.0014,'oro')
+    g.hilo([situar(0,z,.002) for z in (1.18,1.69)],.0009,'oro')
+
+
 def torso():
     g=Forma()
     g.perfil([(-.097,.104,.076),(-.082,.138,.104),(-.046,.155,.116),
@@ -96,10 +156,22 @@ def torso():
         u=abs(cos((i+.5)*2*pi/n))
         return 'azul' if u<.22 or .60<u<.94 else 'blanco'
     def tela(a,z):
-        suelto=max(.20,1.-1.75*z)
-        f=.0051*sin(11*a+z*3)+.0026*cos(18*a-z*4)+.0039*sin(7*a-3*z)
+        # Arrugas que arrancan en la sisa, tensión sobre los omóplatos y
+        # bolsas oblicuas concentradas en la cintura.
+        x,y=cos(a),sin(a)
         bajo=max(0.,1.-z*3.7)
-        return suelto*f, bajo*(.007*sin(5*a-4*z)-.016*sin(a)+.004*sin(11*a))
+        lateral=abs(x)
+        f=(.0053*sin(11*a+z*4)+.003*cos(18*a-z*4)+.0039*sin(7*a-3*z))
+        f*=max(.32,1.2-1.9*z)
+        f+=.0037*sin(22*a+3.1*sin(z*9)+.8*sin(6*a))*(.34+lateral*.66)
+        f+=.0025*cos(36*a-9*z)*(.3+bajo)
+        for h,p,ancho,alto in ((.053,.049,.014,.010),(.112,-.058,.019,.012),
+                (.183,-.086,.021,.010),(.265,.105,.017,.008),(.35,.077,.015,.008)):
+            t=(z-h-p*x-.022*sin(3*a+13*h)-.009*cos(6*a+h*8))/ancho
+            f+=alto*pliegue(t)*(.43+.57*abs(sin(a+h*10)))
+        f+=.009*pliegue((z-.349+.12*(1.-lateral)-.014*sin(a*4))/.017)*lateral
+        f-=.009*exp(-((x-.038)/.15)**2)*exp(-((z-.35)/.12)**2)*max(y,0.)
+        return f, bajo*(.007*sin(5*a-4*z)-.016*y+.004*sin(11*a))
     g.perfil([(-.026,.186,.147),(-.020,.188,.148),(-.017,.188,.148),
               (.016,.184,.146),(.042,.181,.141),(.054,.176,.137),
               (.069,.178,.140),(.079,.178,.139),(.105,.172,.13),
@@ -107,17 +179,29 @@ def torso():
               (.245,.172,.127,0,-.004),(.309,.183,.130,0,-.008),
               (.365,.195,.134,0,-.013),(.403,.201,.128,0,-.011),
               (.439,.218,.116,0,-.004),(.467,.221,.102),
-              (.49,.202,.091),(.516,.142,.078),(.544,.089,.070)],rayas,72,tela)
+              (.49,.202,.091),(.516,.142,.078),(.544,.089,.070)],rayas,120,tela,.0055)
     # El cuello se solapa con la nuca incluso al mirar hacia arriba.
     g.perfil([(.46,.097,.084),(.525,.077,.073),(.565,.065,.065,0,-.005),
               (.618,.061,.066,0,-.009),(.678,.066,.071,0,-.012)],'piel')
     # Bufanda de punto, con caída continua por delante y flecos irregulares.
     def vuelta(a,z):
-        return .003*cos(a*11+z*8),.009*sin(2*a+.2)+.005*cos(3*a+1)+.009*sin(a)
-    g.perfil([(.492,.128,.103),(.515,.130,.108),(.532,.122,.105),
-              (.538,.123,.105),(.548,.123,.108),(.560,.117,.103),
-              (.571,.119,.103),(.587,.106,.094),(.592,.103,.089)],
-             lambda k,i,n: ('marino','azul','blanco','blanco','azul','vivo','azul','marino')[k-1],40,vuelta)
+        return (.004*cos(a*7+z*26)+.002*sin(11*a+z*8)+.0012*sin(54*a),
+                .016*sin(2*a+.2)+.007*cos(3*a+1)+.009*sin(a)+.004*sin(4*a+18*z))
+    vueltas=[(.483,.136,.114),(.493,.141,.122),(.503,.139,.121),
+             (.509,.136,.117),(.516,.139,.119),(.532,.128,.110),
+             (.542,.125,.111),(.546,.126,.112),(.55,.124,.110),
+             (.565,.120,.105),(.572,.123,.105),(.58,.120,.103),
+             (.588,.107,.096),(.592,.103,.089)]
+    bandas=('canale','lana','canale','nieve','lana','nieve','canale','nieve',
+            'lana','canale','lana','nieve','canale')
+    g.perfil(vueltas,lambda k,i,n: bandas[k-1],128,vuelta,.004)
+    # Cadeneta del tejido en los dos cantos, con dos vueltas superpuestas.
+    for k in (1,6,10):
+        z,rx,ry=vueltas[k]
+        def punto(a):
+            dr,dz=vuelta(a,z)
+            return ((rx+dr)*cos(a),(ry+dr)*sin(a),z+dz)
+        g.hilo([punto(j*pi/80) for j in range(161)],.00155,'canale',5)
     for lado in (-1,1):
         extremo=.185 if lado==1 else .256
         filas=[]
@@ -133,11 +217,16 @@ def torso():
             a=x+(j-5)*.0069
             g.hilo([(a,y,extremo+.003),(a+.002*sin(j),y-.003,extremo-.013),
                     (a+.004*sin(j*3),y-.006,extremo-.028-.005*sin(j))],.0027,'blanco')
-    # Dos ribetes enlazan el cuello y la manga. Se prolongan por el hombro.
+    # Galones planos siguiendo la caída del hombro y pespuntes del bajo.
     for s in (-1,1):
-        for y,tono in ((.019,'blanco'),(.009,'vivo')):
-            g.hilo([(s*.103,y,.537),(s*.144,y,.516),(s*.199,y,.491),
-                    (s*.220,y,.47)],.0043,tono)
+        for y,tono in ((.021,'blanco'),(.012,'vivo'),(.002,'blanco')):
+            g.hilo([(s*.103,y,.537),(s*.144,y,.515),(s*.181,y,.500),
+                    (s*.210,y,.484),(s*.224,y,.464)],.0021,tono)
+    for z in (-.020,-.015):
+        def borde(a):
+            dr,dz=tela(a,z)
+            return ((.188+dr)*cos(a),(.148+dr)*sin(a),z+dz)
+        g.hilo([borde(j*pi/60) for j in range(121)],.00115,'marino',5)
     return g
 
 
@@ -149,16 +238,27 @@ def cabeza():
               (-.043,.073,.091,0,-.010),(-.023,.079,.094,0,-.006),
               (-.005,.078,.093,0,-.003),(.018,.078,.097),(.04,.081,.098),
               (.076,.079,.089),(.108,.062,.070),(.125,.028,.038)],'piel',32)
-    g.perfil([(-.085,.046,.031,0,.039),(-.066,.068,.045,0,.044),
-              (-.039,.078,.060,0,.041),(.003,.083,.078,0,.030),
-              (.04,.087,.084,0,.023),(.077,.082,.077,0,.015),(.12,.048,.046)],'pelo')
-    for i in range(20):
-        a=pi*i/19
-        x=.077*cos(a)
-        y=.076*sin(a)+.021
-        z=-.040+.008*cos(5*a)+.004*sin(12*a)
-        g.hilo([(x*.94,y-.006,.044),(x*1.01,y+.002,.011),(x,y,z+.012),
-                (x*.9-.004,y-.014,z-.015)],.009+(.003 if i%2 else 0),'pelo' if i%3 else 'mechon',7)
+    # Pelo corto a capas. La base se estrecha hacia la nuca, los mechones
+    # recorren el cráneo y acaban en puntas irregulares por detrás de las orejas.
+    g.perfil([(-.093,.030,.027,0,.036),(-.082,.048,.040,0,.038),
+              (-.067,.061,.049,0,.041),(-.039,.077,.061,0,.041),
+              (.003,.083,.078,0,.030),(.04,.087,.084,0,.023),
+              (.077,.082,.077,0,.015),(.12,.048,.046)],'raiz',48)
+    rnd=Random(1997)
+    for i in range(255):
+        a=pi*((i+rnd.random())/255)
+        b=a+.17*cos(a)+rnd.uniform(-.055,.055)
+        largo=rnd.uniform(-.009,.011)+.003*cos(a*8)+.005*sin(a*11)
+        r=rnd.uniform(.0016,.0041)
+        j=rnd.uniform(.0005,.0045)
+        tono=rnd.choices(('raiz','pelo','mechon','puntas'),(4,9,5,1))[0]
+        def hebra(t,rx,ry,y,z):
+            u=a+(b-a)*t+.024*sin(5*t+i/9)
+            return ((rx+j)*cos(u),y+(ry+j)*sin(u),z+largo*t)
+        g.hilo([hebra(0,.084,.084,.022,.042),hebra(.3,.084,.079,.030,.002),
+                hebra(.54,.080,.071,.036,-.027),hebra(.77,.075,.062,.040,-.05),
+                hebra(.91,.069,.053,.041,-.067),hebra(1.,.061,.047,.038,-.080-.022*sin(a))],
+               (r*.78,r,r*.97,r*.84,r*.48,r*.06),tono,5)
     for s in (-1,1):
         g.ovalo(s*.077,.001,-.024,.015,.021,.031,'piel')
         g.ovalo(s*.088,-.005,-.023,.006,.013,.020,'mejilla')
@@ -175,16 +275,49 @@ def cabeza():
            (.047,.094,.113,0,.002),(.076,.092,.107,0,.003),
            (.101,.083,.095,0,.005),(.125,.062,.071,0,.005),
            (.136,.043,.049,0,.006),(.142,.014,.018,0,.007)]
-    g.perfil(casco,lambda k,i,n: 'marino' if k<3 else 'azul',36)
+    def gorra(a,z):
+        # Ligeras bolsas entre costuras. La unión de los seis paños es visible
+        # tanto a contraluz como en la vista sólida.
+        t=min(1.,(.142-z)/.04)
+        return (t*(-.001*cos(6*a)+.0013*sin(9*a+14*z)+.0012*sin(17*a-7*z)
+                   +.0017*pliegue((z-.054-.007*sin(a*3))/.006)),.0015*t*sin(4*a))
+    g.perfil(casco,lambda k,i,n: 'marino' if k<3 else 'sarga',96,gorra,.004)
+    def panel(a,k,saliente=0.):
+        z,rx,ry,x,y=casco[k]
+        dr,dz=gorra(a,z)
+        return (x+(rx+dr+saliente)*cos(a),y+(ry+dr+saliente)*sin(a),z+dz)
     for i in range(6):
         a=2*pi*i/6
-        g.hilo([(x+rx*cos(a),y+ry*sin(a),z) for z,rx,ry,x,y in casco[2:]],.0015,'vivo')
-    g.ovalo(0,.005,.144,.009,.009,.005,'azul')
-    g.ovalo(0,.110,.052,.043,.006,.018,'pelo')
+        g.hilo([panel(a,k) for k in range(1,8)],.0013,'marino')
+        for s in (-1,1):
+            g.hilo([panel(a+s*.035,k,.0003) for k in range(2,7)],.00064,'pespunte',5)
+        u=a+pi/6
+        if i!=1:
+            ojo=Vector(panel(u,4,.0006))
+            tx=Vector((-sin(u),cos(u),0))
+            ty=Vector((-.5*cos(u),-.5*sin(u),.866))
+            g.hilo([ojo+.0035*(tx*cos(j*pi/8)+ty*sin(j*pi/8)) for j in range(17)],.0012,'pespunte')
+            g.ovalo(*ojo,.0026,.0026,.0026,'oscuro',8)
+    for k in (1,2):
+        g.hilo([panel(j*pi/48,k,.00035) for j in range(97)],.00078,'pespunte',5)
+    g.ovalo(0,.005,.144,.009,.009,.005,'marino')
+    g.ovalo(0,.110,.052,.038,.006,.016,'raiz')
     g.ovalo(0,.115,.041,.042,.005,.007,'marino')
     g.ovalo(.023,.12,.041,.007,.0018,.006,'ojal')
     for j in range(5):
         g.ovalo(-.030+.008*j,.12,.041,.0018,.001,.0018,'ojal',8)
+    g.hilo([(.038*cos(j*pi/28),.115-.007*cos(j*pi/28)**2,
+             .047+.021*sin(j*pi/28)) for j in range(29)],.00165,'marino')
+    def parche(x,z,h):
+        # Visto desde la nuca (eje +Y), la derecha de la foto es −X.
+        u=-.0167*x
+        v=.089+.0167*z
+        y=.1062-.51*(v-.089)-4.6*(v-.089)**2-6.5*u*u
+        return (u,y+h,v)
+    bordar_escudo(g,parche)
+    for s in (-1,1):
+        g.hilo([(s*.089,.004,-.041),(s*.090,.014,-.029),(s*.091,.015,-.012),
+                (s*.089,.009,.000),(s*.085,-.004,.002)],.0027,'piel')
     def visera(a,z):
         return 0.,-.019*cos(a)**2+.007*sin(a)
     g.perfil([(.035,.091,.073,0,-.119),(.039,.094,.077,0,-.119),
@@ -195,26 +328,51 @@ def cabeza():
 def extremidad(parte,s):
     g=Forma()
     def vaquero(a,z):
-        return .0028*sin(7*a+z*6)+.0016*sin(11*a-z*10),.005*sin(3*a+z*11)+.003*cos(a+z*6)
+        x,y=cos(a)*s,sin(a)
+        dr=.0028*sin(7*a+z*6)+.0016*sin(11*a-z*10)+.0015*sin(16*a+z*14)
+        if parte=='pierna':
+            alturas=((-.388,.028),(-.344,-.046),(-.293,.024),(-.112,.05),(-.072,-.015),(-.036,.023))
+        else:
+            alturas=((-.435,.04),(-.386,-.038),(-.343,.033),(-.197,.067),(-.126,-.035))
+        for i,(h,m) in enumerate(alturas):
+            dr+=(.0058+.0024*sin(i*7+a*2))*pliegue((z-h-m*y-.016*x-.008*sin(3*a+i))/.013)
+        return dr,.005*sin(3*a+z*11)+.003*cos(a+z*6)
+
+    def pespunte(filas,h0,h1):
+        # Doble costura lateral sobre la superficie ya fruncida.
+        for j,tono,r in ((0,'costura',.0024),(1,'hilo',.00088),(-1,'hilo',.00088)):
+            puntos=[]
+            for fila in filas:
+                x,y,z=fila[(0 if s>0 else len(fila)//2)+j]
+                if h0<=z<=h1:
+                    puntos.append((x+s*.00065,y,z))
+            g.hilo(puntos,r,tono,5)
     if parte=='muslo':
-        g.perfil([(-.511,.039,.042),(-.498,.058,.059),(-.474,.069,.071),
+        filas=g.perfil([(-.511,.039,.042),(-.498,.058,.059),(-.474,.069,.071),
                   (-.449,.070,.076),(-.411,.072,.079),(-.377,.071,.077),
                   (-.343,.075,.083),(-.308,.079,.087),(-.245,.081,.096),
                   (-.131,.086,.110),(-.059,.083,.104),(.012,.073,.085),
-                  (.051,.065,.077),(.076,.046,.047)],'vaquero',28,vaquero)
-        g.hilo([(s*x,.004,z) for x,z in ((.086,-.046),(.086,-.13),(.081,-.245),
-            (.079,-.308),(.075,-.343),(.071,-.377),(.072,-.411))],.0023,'costura')
+                  (.051,.065,.077),(.076,.046,.047)],'vaquero',56,vaquero,.006)
+        pespunte(filas,-.446,.01)
+        # Refuerzo de la boca del bolsillo y remache de cobre.
+        baja=[]
+        for i in range(13):
+            fila=filas[-22-i]
+            x,y,z=fila[(0 if s>0 else 28)-s*(8-i//2)]
+            baja.append((x+s*.001,y-.001,z))
+        g.hilo(baja,.0022,'tejano')
+        g.ovalo(*baja[-1],.0038,.0038,.0038,'hilo',8)
     elif parte=='pierna':
-        g.perfil([(-.434,.068,.077),(-.419,.069,.081),(-.409,.072,.082),
+        filas=g.perfil([(-.434,.068,.077),(-.419,.069,.081),(-.409,.072,.082),
                   (-.391,.075,.083),(-.377,.069,.079),(-.361,.070,.081),
                   (-.35,.074,.082),(-.332,.073,.078),(-.315,.069,.076),
                   (-.279,.068,.073),(-.231,.068,.08,0,.006),(-.185,.072,.084,0,.008),
                   (-.143,.073,.087,0,.011),(-.093,.070,.081,0,.009),(-.074,.072,.08),
                   (-.052,.069,.075),(-.023,.071,.077),(.006,.068,.075),
-                  (.036,.061,.063),(.062,.043,.043)],lambda k,i,n: 'tejido' if k==1 else 'vaquero',28,vaquero)
-        g.hilo([(s*x,.006,z) for x,z in ((.068,-.042),(.073,-.143),(.072,-.185),
-                 (.068,-.231),(.068,-.279),(.070,-.315),(.073,-.35),(.069,-.376),
-                 (.074,-.393),(.070,-.42))],.0022,'costura')
+                  (.036,.061,.063),(.062,.043,.043)],lambda k,i,n: 'tejido' if k==1 else 'vaquero',56,vaquero,.0055)
+        pespunte(filas,-.423,.012)
+        for j,mat in ((1,'costura'),(3,'hilo')):
+            g.hilo(filas[j]+[filas[j][0]],.0013,mat,5)
     elif parte=='pie':
         # Zapatilla de piel, sobre el suelo con el tobillo a 8 cm.
         g.perfil([(-.028,.042,.055),(.043,.039,.043),(.074,.036,.041)],'lona')
@@ -239,14 +397,30 @@ def extremidad(parte,s):
               (-.141,.055,.061),(-.104,.051,.057)],'piel')
         # La manga monta sobre el pecho y se estrecha suavemente hacia el puño.
         def frunce(a,z):
-            return .003*sin(7*a+6*z),.004*sin(3*a+7*z)+.004*cos(a*5-z*3)
-        g.perfil([(-.225,.066,.077),(-.217,.067,.078),(-.205,.068,.079),
+            x,y=cos(a)*s,sin(a)
+            dr=.003*sin(7*a+6*z)+.0022*cos(11*a-14*z)
+            for i,(h,m) in enumerate(((-.173,.040),(-.125,-.053),(-.064,-.064),(-.027,.032))):
+                dr+=.0068*pliegue((z-h-m*y+.015*cos(3*a+i)+.014*x)/.012)*(.72+.28*cos(a+i))
+            return dr,.006*sin(3*a+7*z)+.004*cos(a*5-z*3)-.01*x
+        filas=g.perfil([(-.225,.066,.077),(-.217,.067,.078),(-.205,.068,.079),
             (-.201,.068,.080),(-.18,.069,.082),(-.156,.069,.081),
             (-.102,.074,.09,-s*.003,0),(-.059,.078,.094,-s*.008,0),
             (-.018,.081,.097,-s*.018,0),(.010,.077,.094,-s*.031,0),
             (.035,.067,.083,-s*.041,0),(.055,.056,.062,-s*.055,0),
             (.066,.037,.046,-s*.068,0)],
-            lambda k,i,n: ('marino','blanco','vivo')[k-1] if k<4 else 'azul',28,frunce)
+            lambda k,i,n: ('marino','blanco','vivo')[k-1] if k<4 else 'azul',72,frunce,.0045)
+        for j,tono in ((1,'canale'),(4,'nieve'),(6,'marino')):
+            g.hilo(filas[j]+[filas[j][0]],.00125,tono,5)
+        # Las dos cintas cosidas recorren la copa en lugar de terminar en
+        # la unión entre brazo y torso. Se deforman junto con la manga.
+        for j,mat,r in ((-1,'blanco',.0022),(0,'vivo',.00175),(1,'blanco',.0022)):
+            puntos=[]
+            for fila in filas:
+                x,y,z=fila[(0 if s>0 else 36)+j]
+                if z>-.153:
+                    puntos.append((x+s*.001,y,z))
+            g.hilo(puntos,r,mat)
+
     elif parte=='antebrazo':
         g.perfil([(-.263,.026,.031),(-.239,.025,.031),(-.212,.026,.032),
               (-.172,.028,.036),(-.12,.035,.042),(-.080,.041,.048),

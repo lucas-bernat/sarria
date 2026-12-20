@@ -71,27 +71,99 @@ class Camara:
 
 
 def preparar_materiales(actor):
-    # Relieve fino sobre la ropa, con coordenadas del propio objeto, en metros.
+    """Acabados de proximidad para Cycles, siempre en coordenadas de la pieza."""
     for tipo,mat in actor.materiales.items():
         base=tuple(mat.diffuse_color)
         mat.use_nodes=True
         nt=mat.node_tree
         bs=nt.nodes.get('Principled BSDF')
         bs.inputs['Base Color'].default_value=base
-        bs.inputs['Roughness'].default_value=.52 if tipo in ('piel','mejilla','cuero') else .81
-        if tipo not in ('marino','azul','blanco','vivo','vaquero','costura','tejido','pelo'):
+        bs.inputs['Roughness'].default_value=.75
+        bs.inputs['Specular IOR Level'].default_value=.25
+        if tipo=='ojal':
+            bs.inputs['Metallic'].default_value=.78
+            bs.inputs['Roughness'].default_value=.33
             continue
-        coord=nt.nodes.new('ShaderNodeTexCoord')
-        noise=nt.nodes.new('ShaderNodeTexNoise')
-        noise.inputs['Scale'].default_value=290 if tipo!='pelo' else 140
-        noise.inputs['Detail'].default_value=2.0
-        bump=nt.nodes.new('ShaderNodeBump')
-        bump.inputs['Strength'].default_value=.24
-        bump.inputs['Distance'].default_value=.0006
-        nt.links.new(coord.outputs['Object'],noise.inputs['Vector'])
-        nt.links.new(noise.outputs['Fac'],bump.inputs['Height'])
+        if tipo in ('goma','sombra','suela','labio'):
+            continue
+
+        def nodo(clase,**entradas):
+            n=nt.nodes.new('ShaderNode'+clase)
+            for nombre,v in entradas.items():
+                n.inputs[nombre].default_value=v
+            return n
+
+        def ruido(vector,escala,detalle):
+            n=nodo('TexNoise',Scale=escala,Detail=detalle,Roughness=.68)
+            nt.links.new(vector,n.inputs['Vector'])
+            return n.outputs['Fac']
+
+        def combinar(a,b,factor,modo):
+            n=nodo('MixRGB')
+            n.blend_type=modo
+            n.inputs[0].default_value=factor
+            for k,v in enumerate((a,b),1):
+                if isinstance(v,tuple):
+                    n.inputs[k].default_value=v
+                else:
+                    nt.links.new(v,n.inputs[k])
+            return n.outputs[0]
+
+        pelo=tipo in ('pelo','mechon','raiz','puntas')
+        piel=tipo in ('piel','mejilla')
+        lana=tipo in ('canale','lana','nieve')
+        denim=tipo in ('vaquero','tejido','tejano','costura')
+        gorra=tipo in ('sarga','pespunte')
+        coord=nodo('TexCoord').outputs['Object']
+        tejido=nodo('Mapping')
+        tejido.inputs['Scale'].default_value=((1.,1.,.16) if pelo else
+            (1.,1.,.29) if lana else (1.,1.,.53) if denim else (1.,1.,.82))
+        if denim or gorra:
+            tejido.inputs['Rotation'].default_value=(.6,.48,.13)
+        nt.links.new(coord,tejido.inputs['Vector'])
+        vector=tejido.outputs['Vector']
+        fibra=ruido(vector,390 if pelo else 265 if lana else 415,2.)
+        # Bajos y altos de la sarga, reflejos de los pelos, motas de algodón.
+        # La variación ancha sobrevive al filtrado de píxeles de la fotografía.
+        matiz=ruido(vector,29 if denim else 54 if pelo else 36,4.)
+        relieve=fibra
+        if not (pelo or piel):
+            trama=nodo('TexWave',Scale=51 if lana else 96,Distortion=1.7,Detail=2.)
+            trama.bands_direction='DIAGONAL' if denim or gorra else 'X'
+            nt.links.new(vector,trama.inputs['Vector'])
+            relieve=combinar(fibra,trama.outputs['Fac'],.32,'MIX')
+        grano=combinar(matiz,fibra,.41,'MIX')
+        tonos=nodo('ValToRGB')
+        oscuro,claro=tonos.color_ramp.elements
+        oscuro.position=.26
+        claro.position=.74
+        amplitud=.18 if piel else .64 if pelo else .57 if denim else .35
+        oscuro.color=tuple(c*(1.-amplitud) for c in base[:3])+(1.,)
+        claro.color=tuple(c*(1.+amplitud) for c in base[:3])+(1.,)
+        nt.links.new(grano,tonos.inputs[0])
+        color=tonos.outputs[0]
+        if tipo in ('azul','blanco','marino','sarga','vaquero','piel','canale','lana'):
+            # Contacto bajo el dobladillo, las capas de lana y las costuras.
+            ao=nodo('AmbientOcclusion',Distance=.043)
+            ao.samples=3
+            color=combinar(color,ao.outputs['Color'],.41,'MULTIPLY')
+        nt.links.new(color,bs.inputs['Base Color'])
+        bump=nodo('Bump',Strength=.23 if piel else .55 if lana else .39,
+                  Distance=.00037 if piel else .00114 if lana else .00078)
+        nt.links.new(relieve,bump.inputs['Height'])
         nt.links.new(bump.outputs['Normal'],bs.inputs['Normal'])
-        bs.inputs['Sheen Weight'].default_value=.14
+        if piel:
+            bs.inputs['Roughness'].default_value=.56
+            bs.inputs['Subsurface Weight'].default_value=.12
+            bs.inputs['Subsurface Scale'].default_value=.003
+        elif pelo:
+            bs.inputs['Roughness'].default_value=.51
+            bs.inputs['Anisotropic'].default_value=.47
+            bs.inputs['Specular IOR Level'].default_value=.31
+        else:
+            bs.inputs['Sheen Weight'].default_value=.34 if lana else .19 if denim else .13
+            bs.inputs['Sheen Roughness'].default_value=.78
+            bs.inputs['Roughness'].default_value=.86 if lana else .74
 
 
 def revelar(destino,datos):
