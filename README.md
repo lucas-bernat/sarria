@@ -85,6 +85,7 @@ blender -b Sarria-1997.blend -P render.py -- --vistas 18,22,23 --ancho 5120 --al
 python3 panoramas.py
 blender -b Sarria-1997.blend -P render.py -- --animacion --ancho 1280 --muestras 8 --carpeta .build/fotogramas
 blender -b --factory-startup --python-exit-code 1 -P montar.py
+blender -b --factory-startup --python-exit-code 1 -P checks/validar_video.py
 ```
 
 El render de animación reutiliza PNG existentes para poder reanudarse. Si cambias la escena, utiliza una carpeta vacía y proporciona la misma ruta a `montar.py -- --carpeta`. En Apple Silicon se solicita Metal cuando está disponible. La opción `--cpu` permite renderizar sin GPU.
