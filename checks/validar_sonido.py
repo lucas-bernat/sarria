@@ -98,9 +98,10 @@ def prueba(terreno):
     assert not s.activo
     s.alternar()
     assert s.activo and not s.error and len(s.banco) == 14
+    assert set(s.gestos)==set(son.GESTOS) and len(s.gestos)==5
     assert len(s.salida.voces) == 3 and all(v.volume == 0. for v in s._ambientes)
     # Señal de cámara, 100 % en memoria, sin llamadas a aud.Device.
-    for n, archivo in s.banco.items():
+    for n, archivo in {**s.banco,**s.gestos}.items():
         x = archivo.data()
         assert np.isfinite(x).all() and 0. < abs(x).max() < .36, n
         assert archivo.specs == (HZ, 2 if n in ('calle', 'grada') else 1)
@@ -109,7 +110,7 @@ def prueba(terreno):
         return np.linalg.norm(esp[np.fft.rfftfreq(len(x), 1./HZ) > 1400])
     filtrado = 20*log10(agudos(s.muro.audio.data())/agudos(s.calle.audio.data()))
     assert filtrado < -10.
-    print(f'14 WAV leídos · atenuación del tráfico por encima de 1,4 kHz {filtrado:.1f} dB')
+    print(f'19 WAV leídos · atenuación del tráfico por encima de 1,4 kHz {filtrado:.1f} dB')
 
     r = mov.Paseante(terreno)
     assert abs(r.pos.x-son.EJE)<.0001

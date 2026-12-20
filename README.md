@@ -10,9 +10,9 @@ Reconstrucción 02 para Blender 4.4. La visita empieza en la calle, atraviesa la
 
 ## Pasear con el aficionado
 
-[Descarga el proyecto completo](https://github.com/lucas-bernat/sarria/archive/refs/heads/main.zip) y descomprime la carpeta. En macOS con Blender instalado, abre **Explorar-Sarria.command**. Mantén **W** para entrar por Preferència, sube a la pasarela y gira la vista arrastrando con el ratón. Pulsa **2** o **3** y después **E** para sentarte. **C** cambia entre primera y tercera persona. **B** activa el sonido. **P** hace una foto en Cycles y **V** permite verla. [Todos los controles](exploracion/LEEME.md).
+[Descarga el proyecto completo](https://github.com/lucas-bernat/sarria/archive/refs/heads/main.zip) y descomprime la carpeta. En macOS con Blender instalado, abre **Explorar-Sarria.command**. Mantén **W** para entrar por Preferència, sube a la pasarela y gira la vista arrastrando con el ratón. Pulsa **2** o **3** y después **E** para sentarte. **C** cambia entre primera y tercera persona. Con **O** puedes girar alrededor del aficionado. [Ver el retrato](renders/Retrato.png). **B** activa el sonido. **P** hace una foto en Cycles y **V** permite verla. [Todos los controles](exploracion/LEEME.md).
 
-Las teclas **1–9** conectan nueve zonas transitables. Algunas quedan separadas por vallas o accesos que no están modelados. Durante el paseo se usa una previsualización ligera. Las imágenes de la galería y las fotos se calculan con mayor detalle en Cycles.
+Para usar la variante de gorra y bufanda abre **Explorar-con-gorra.command**. Las teclas **1–9** conectan nueve zonas transitables. Algunas quedan separadas por vallas o accesos que no están modelados. Durante el paseo se usa una previsualización ligera. Las imágenes de la galería y las fotos se calculan con mayor detalle en Cycles.
 
 ## Mirar alrededor
 

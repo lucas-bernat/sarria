@@ -13,6 +13,9 @@ def encuadre(sesion, aspecto):
     ojo, rumbo, visible = sesion.p.pose()
     # Blender usa el doble de apertura en la vista de perspectiva libre.
     return {
+        'enfoque': (sesion.actor.cabeza.matrix_world.translation-ojo).dot(rumbo)
+                    if visible and sesion.p.retrato_visible else None,
+        'hincha': hasattr(sesion.actor,'retrato'),
         'ojo': list(ojo), 'rumbo': list(rumbo), 'mm': sesion.sp.lens*.5,
         'aspecto': min(3.0, max(.55, aspecto)),
         'cuerpo': [[[float(x) for x in fila] for fila in ob.matrix_world]
@@ -72,6 +75,8 @@ class Camara:
 
 def preparar_materiales(actor):
     """Acabados de proximidad para Cycles, siempre en coordenadas de la pieza."""
+    if hasattr(actor,'retrato'):
+        return  # La variante nueva ya incluye los materiales de foto.
     for tipo,mat in actor.materiales.items():
         base=tuple(mat.diffuse_color)
         mat.use_nodes=True
@@ -166,10 +171,19 @@ def preparar_materiales(actor):
             bs.inputs['Roughness'].default_value=.86 if lana else .74
 
 
+def enfocar(camara,datos):
+    distancia=datos.get('enfoque')
+    if distancia:
+        camara.dof.use_dof=True
+        camara.dof.focus_distance=max(.25,distancia-.065)
+        camara.dof.aperture_fstop=4.5
+        camara.dof.aperture_blades=7
+
+
 def revelar(destino,datos):
     sc=bpy.context.scene
     if datos['cuerpo']:
-        spec=importlib.util.spec_from_file_location('aficionado_foto',Path(__file__).with_name('aficionado.py'))
+        spec=importlib.util.spec_from_file_location('aficionado_foto',Path(__file__).with_name('hincha.py' if datos.get('hincha') else 'aficionado.py'))
         mod=importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         actor=mod.Aficionado(sc)
@@ -182,6 +196,7 @@ def revelar(destino,datos):
     cam.location=datos['ojo']
     cam.rotation_euler=Vector(datos['rumbo']).to_track_quat('-Z','Y').to_euler()
     cam.data.lens=datos['mm']
+    enfocar(cam.data,datos)
     cam.data.clip_start=.04
     cam.data.clip_end=2400.
     cam.data.sensor_width=cam.data.sensor_height=36.

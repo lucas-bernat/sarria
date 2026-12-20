@@ -1,6 +1,7 @@
 """Exploración independiente del estadio en Blender. No modifica el .blend en disco."""
 import bpy
 import importlib.util
+import sys
 from pathlib import Path
 from time import perf_counter
 
@@ -14,7 +15,8 @@ def modulo(nombre):
 
 
 mov = modulo('movimiento')
-Aficionado = modulo('aficionado').Aficionado
+args = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
+Aficionado = modulo('aficionado' if '--gorra' in args else 'hincha').Aficionado
 Camara = modulo('fotografia').Camara
 Sonido = modulo('sonido').Sonido
 
@@ -130,12 +132,12 @@ class Sesion:
         if ancho<340:
             return
         etiqueta='Silenciar' if self.sonido.activo else 'Sonido'
-        lineas=['WASD  Caminar     Mayús  Correr     Arrastrar  Mirar     C  Cámara',
+        lineas=['WASD  Caminar     Mayús  Correr     Arrastrar  Mirar     C  Cámara     O  Retrato',
                 '1–9  Zonas     B  '+etiqueta+'     P  Foto     V  Ver foto     H  Ayuda     Esc  Salir']
-        if ancho>=995:
+        if ancho>=1190:
             lineas=[lineas[0]+'     '+lineas[1]]
         if ancho<480:
-            lineas=['WASD  Caminar    Arrastrar  Mirar    C  Cámara','1–9  Zonas    H  Ayuda    Esc  Salir']
+            lineas=['WASD  Caminar    Arrastrar  Mirar    C  Cámara','1–9  Zonas    O  Retrato    H  Ayuda    Esc  Salir']
         if self.ayuda==2:
             lineas=['1  Calle     2  Pasarela     3  Grada baja',
                     '4  Césped     5  Gol Sud     6  Tribuna',
@@ -144,13 +146,18 @@ class Sesion:
                     'R  Centrar     M  Materiales     B  '+etiqueta,
                     'Rueda  Distancia     H  Ocultar']+lineas
         if self.p.sentado:
-            lineas=['E  Levantarse     C  Cámara     Arrastrar  Mirar',
+            lineas=['E  Levantarse     C  Cámara     O  Retrato     Arrastrar  Mirar',
                     'B  '+etiqueta+'     P  Foto     V  Ver foto     Esc  Salir']
         elif self.p.aviso_butaca:
             lineas=['Acércate a una butaca o pulsa 3 y después E']+lineas
         elif self.p.ubicacion() in ('Pasarela de Preferència','Grada de Preferència',
                                     'Anfiteatro de Preferència','Tribuna cubierta'):
             lineas[0]='E  Sentarse     '+lineas[0]
+        if self.p.orbita:
+            lineas=['O  Volver    Arrastrar  Girar    Rueda  Zoom',
+                    'R  Centrar    M  Materiales    P  Foto    V  Ver foto']
+            if not self.p.retrato_visible:
+                lineas=['Falta espacio. Gira la cámara para recuperar el retrato.']+lineas
         if self.imagen is not None:
             lineas=['V  Volver al paseo     ·     '+self.fotos.ultima.name]
         elif self.fotos.estado:
@@ -218,10 +225,14 @@ class Sesion:
         self.actor.situar(self.p,self.visible)
         proporcion=self.area.width/max(1,self.area.height)
         self.sp.lens=min(43.,75./max(1.,proporcion)) if self.visible else 40.
+        if self.p.retrato_visible:
+            self.sp.lens=min(85.,145./max(1.,proporcion))
         self.rv.view_rotation=dir.to_track_quat('-Z','Y')
         self.rv.view_location=ojo+dir
         if not bpy.app.background:
             modo='3.ª persona' if self.visible else ('1.ª persona · paso estrecho' if self.p.tercera else '1.ª persona')
+            if self.p.retrato_visible:
+                modo='Retrato'
             titulo='Sarrià 1997   /   '+modo+'    ·    '+self.p.ubicacion()+'    ·    H  Controles    ·    Esc  Salir'
             if titulo!=self.texto:
                 self.area.header_text_set(titulo)

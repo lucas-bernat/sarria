@@ -17,16 +17,22 @@ with ctx.temp_override(window=w,area=area,region=region):
         ui.p.evento('TWO')
         ui.p.evento('E')
         assert ui.p.sentado
-        ui.p.giro=.79
-        ui.p.zoom=2.19
-        ui.p.inclinacion=.022
+        retrato='--retrato' in sys.argv
+        if retrato:
+            ui.p.evento('O')
+        else:
+            ui.p.giro=.79
+            ui.p.zoom=2.19
+            ui.p.inclinacion=.022
         ui.mostrar()
         enc=json.loads(json.dumps(foto.encuadre(ui,16/9)))
-        assert enc['cuerpo']
+        assert len(enc['cuerpo'])==12
+        assert ('--gorra' not in sys.argv)==enc['hincha']
+        assert bool(enc['enfoque'])==retrato
         print('POSE',enc['ojo'],enc['rumbo'],len(enc['cuerpo']),flush=True)
     finally:
         ui.cerrar()
-salida=base/'renders/Desde-la-butaca.png'
+salida=base/'renders'/('Retrato.png' if retrato else 'Desde-la-butaca.png')
 salida.parent.mkdir(exist_ok=True)
 foto.revelar(salida,enc)
 assert salida.is_file()

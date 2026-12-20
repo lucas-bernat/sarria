@@ -11,4 +11,6 @@ if [[ ! -x "$blender" || ! -s "$escena" || ! -f exploracion/explorar.py ]]; then
     exit 1
 fi
 print "Abriendo $escena"
-exec "$blender" "$escena" --python "$PWD/exploracion/explorar.py"
+args=()
+if [[ "${1:-}" == "--gorra" ]]; then args=(-- --gorra); fi
+exec "$blender" --disable-autoexec "$escena" --python "$PWD/exploracion/explorar.py" "${args[@]}"

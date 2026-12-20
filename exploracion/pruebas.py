@@ -9,7 +9,7 @@ def comprobar(ctx, Sesion, Operador, mov):
     sc=ctx.scene
     def estado():
         return (sc.camera,sc.frame_current,len(sc.objects),len(sc.view_layers),
-                len(bpy.data.collections),len(bpy.data.meshes),len(bpy.data.materials),
+                len(bpy.data.collections),len(bpy.data.meshes),len(bpy.data.materials),len(bpy.data.images),len(bpy.data.curves),
                 {o.name for o in ctx.view_layer.objects if o.hide_get(view_layer=ctx.view_layer)},
                 {o.name:o.matrix_world.copy() for o in sc.objects if o.type=='CAMERA'})
     antes=estado()
@@ -34,6 +34,34 @@ def comprobar(ctx, Sesion, Operador, mov):
         if not r.sentado:
             assert r.terreno.libre(r.pos)
     try:
+        for k in ('FOUR','TWO','THREE'):
+            pulsar(k)
+            if k!='FOUR':
+                pulsar('E')
+                assert r.sentado
+                pulsar('C')
+            antes_o=r.pose()
+            lugar=r.pos.copy()
+            direccion=(r.giro,r.inclinacion,r.cuerpo,r.tercera,r.zoom)
+            pulsar('O')
+            ojo,dir,visible=r.pose()
+            assert visible and r.retrato_visible and ui.sp.lens > 43., (k,ui.sp.lens)
+            assert (ojo-r.pos).xy.dot(Vector((mov.sin(r.cuerpo),-mov.cos(r.cuerpo))))>.5
+            pulsar('LEFTMOUSE','PRESS',400,200)
+            pulsar('MOUSEMOVE','NOTHING',645,210)
+            pulsar('LEFTMOUSE','RELEASE')
+            assert dir.dot(r.pose()[1])<.4
+            pulsar('WHEELUPMOUSE')
+            assert r.distancia_foto < 1.80
+            pulsar('R')
+            assert (r.pose()[0]-ojo).length<.001
+            pulsar('O')
+            assert (r.pose()[0]-antes_o[0]).length<.001
+            assert r.pos==lugar and (r.giro,r.inclinacion,r.cuerpo,r.tercera,r.zoom)==direccion
+            if r.sentado:
+                pulsar('C')
+                pulsar('E')
+            print('RETRATO OK',k)
         for k in ('TWO','THREE'):
             pulsar(k)
             entrada=r.pos.copy()

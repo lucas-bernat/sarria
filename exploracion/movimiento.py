@@ -214,6 +214,7 @@ class Paseante:
         q.z = suelo
         if not self.terreno.libre(q):
             return False
+        self.orbita = False
         self.sentado = self.aviso_butaca = False
         self.retorno = None
         self.pos, self.z, self.sitio = q, suelo, nombre
@@ -246,6 +247,30 @@ class Paseante:
         self.pulsadas.clear()
         self.raton = None
 
+    def centrar_retrato(self):
+        self.azimut = self.cuerpo + pi - .32
+        self.elevacion = -.105
+        self.distancia_foto = 1.80
+
+    def encuadrar_retrato(self, pies):
+        a,v = self.azimut,self.elevacion
+        dir = Vector((sin(a)*cos(v),-cos(a)*cos(v),sin(v)))
+        rumbo = Vector((sin(self.cuerpo),-cos(self.cuerpo),0))
+        base = self.altura_asiento+.785 if self.sentado else 1.60
+        centro = pies + rumbo*(.145 if self.sentado else .035)
+        # Al acercarse, pasar de medio cuerpo a primer plano sin perder la cara.
+        def objetivo(d):
+            return centro + Z*(base-min(.59,max(0.,d-.72)*.17))
+        def tope(d):
+            return self.terreno.distancia_camara(objetivo(d),-dir,
+                        Vector((-cos(a),-sin(a),0)),d)
+        d = tope(self.distancia_foto)
+        if d < self.distancia_foto:
+            d = tope(d)
+        if d > .52:
+            return objetivo(d)-dir*d, dir, True
+        return None
+
     def evento(self, tecla, valor='PRESS', pos=None):
         tecla = NUMEROS.get(tecla,tecla)
         if tecla == 'WINDOW_DEACTIVATE':
@@ -254,6 +279,11 @@ class Paseante:
         elif tecla == 'LEFTMOUSE':
             self.raton = pos if valor=='PRESS' else None
         elif tecla == 'MOUSEMOVE' and self.raton is not None:
+            if self.orbita:
+                self.azimut -= .006*(pos[0]-self.raton[0])
+                self.elevacion = limitar(self.elevacion+.005*(pos[1]-self.raton[1]),-.98,.68)
+                self.raton = pos
+                return
             self.giro -= .0042*(pos[0]-self.raton[0])
             self.inclinacion = limitar(self.inclinacion+.0042*(pos[1]-self.raton[1]),-1.15,1.17)
             self.raton = pos
@@ -261,6 +291,24 @@ class Paseante:
             self.pulsadas.discard(tecla)
         elif valor == 'PRESS':
             self.aviso_butaca = False
+            if tecla == 'O':
+                self.orbita = not self.orbita
+                self.raton = None
+                self.pulsadas.clear()
+                if self.orbita:
+                    self.centrar_retrato()
+                return
+            if self.orbita:
+                if tecla == 'R':
+                    self.centrar_retrato()
+                    return
+                if tecla in ('WHEELUPMOUSE', 'WHEELDOWNMOUSE'):
+                    paso = -.16 if tecla=='WHEELUPMOUSE' else .16
+                    self.distancia_foto = limitar(self.distancia_foto+paso,.78,4.40)
+                    return
+                if tecla in TECLAS or tecla in ('E','C'):
+                    self.orbita = False
+                    self.raton = None
             if tecla in LUGARES:
                 self.saltar(tecla)
             elif tecla == 'E':
@@ -336,6 +384,12 @@ class Paseante:
             self.giro = limitar(self.giro,self.cuerpo-1.48,self.cuerpo+1.48)
         a = self.giro
         pies = Vector((self.pos.x, self.pos.y, self.z))
+        self.retrato_visible = False
+        if self.orbita:
+            retrato = self.encuadrar_retrato(pies)
+            if retrato is not None:
+                self.retrato_visible = True
+                return retrato
         frente = Vector((sin(a),-cos(a),0))
         if self.tercera:
             v = limitar(self.inclinacion-(.245 if self.sentado else .145),-1.26,.95)
