@@ -15,7 +15,8 @@ Referencias:
   espanyol030218c.jpg, espanyol170118a.jpg y espanyol210615ilastgame.jpg.
   La primera acota los pasillos centrales entre bloques azules de Preferencia.
   La vista próxima de la tribuna opuesta sitúa el rótulo ESPETEC en las bocas
-  altas. No se conoce el texto de los accesos bajos ni el inventario de placas.
+  altas. Las imágenes espanyol170118d.jpg y espanyol170118e.jpg permiten
+  identificar DANI en las bocas bajas. No se conoce el inventario de placas.
 - Imagen de la tribuna principal vacía, archivo de Estadios de España,
   filas blancas y azules continuas, palcos y pasamanos de las zonas de pie.
 - La carcasa, los números de asiento y las señales a pie de calle se modelan
@@ -137,6 +138,32 @@ def _finish(mat, variation, depth, frequency):
     gloss.inputs[2].default_value=bs.inputs['Roughness'].default_value-.195
     link(dye.outputs[0],gloss.inputs[0])
     link(gloss.outputs[0],bs.inputs['Roughness'])
+
+
+def _ink(source):
+    """Share the artwork and packed images with the goal ends and pitch boards."""
+    key=f'pintura-{source}-97.jpg'
+    name='Carteles · '+source
+    if name in _M:
+        return name
+    image=bpy.data.images.get(key)
+    if image is None:
+        root=Path(__file__).resolve().parents[1]
+        path=root/'assets'/key
+        if not path.is_file() and root.parent.name=='.worktrees':
+            path=root.parents[1]/'assets'/key
+        image=bpy.data.images.load(str(path),check_existing=True)
+        image.pack()
+        image.filepath='//assets/'+key
+    mat=_surface(name,'EFEDE3',.62)
+    nt=mat.node_tree
+    tex=nt.nodes.new('ShaderNodeTexImage')
+    tex.image=image
+    tex.extension='EXTEND'
+    tex.location=(-565,265)
+    tex.label='Arte de la maqueta · 1997'
+    nt.links.new(tex.outputs['Color'],nt.nodes['Principled BSDF'].inputs['Base Color'])
+    return name
 
 
 def _materials():
@@ -316,6 +343,7 @@ class Geo:
     def clear(self):
         self.v, self.f, self.idx, self.ids = [], [], [], {}
         self.smooth = set()
+        self.prints = {}
 
     def pt(self, x, d, z):
         return (x, d + self.bow * (1 - (x / EDGE)**2), z)
@@ -333,6 +361,30 @@ class Geo:
             j = i+1 if i+1 < start+n else start
             self.f.append((i,j,j+n,i+n))
         self.idx.extend([mi]*(n+2*int(cap)))
+
+    def print_panel(self, source, cell, a,b,d,z1,z2):
+        """Apply one panel of the shared atlas to the curved front, preserving handedness."""
+        if source=='goles':
+            u,v=(cell%4)*1024+12,(cell//4)*512+6
+            w,h,W,H=1000,500,4096,2560
+        else:
+            u,v=(cell%4)*1632+16,(cell//4)*288+16
+            w,h,W,H=1600,256,6528,1728
+        key=_ink(source)
+        index=self.ids.setdefault(key,len(self.ids))
+        n=max(1,ceil((b-a)/1.43))
+        for i in range(n):
+            start=len(self.v)
+            lo,hi=i/n,(i+1)/n
+            left,right=a+lo*(b-a),a+hi*(b-a)
+            self.v.extend([self.pt(left,d,z1),self.pt(right,d,z1),
+                           self.pt(right,d,z2),self.pt(left,d,z2)])
+            if self.side<0:
+                lo,hi=1-lo,1-hi
+            uv=[((u+f*w)/W,1-(v+g*h)/H) for f,g in ((lo,1),(hi,1),(hi,0),(lo,0))]
+            self.prints[len(self.f)]=uv if self.side>0 else uv[::-1]
+            self.f.append((start,start+1,start+2,start+3))
+            self.idx.append(index)
 
     def prism(self, mat, x1, x2, section, span=3.6):
         n = max(1,ceil((x2-x1)/span))
@@ -368,6 +420,11 @@ class Geo:
         mesh.polygons.foreach_set('material_index',self.idx)
         if self.smooth:
             mesh.polygons.foreach_set('use_smooth', [i in self.smooth for i in range(len(self.f))])
+        if self.prints:
+            uv=mesh.uv_layers.new(name='Cartelería 1997',do_init=False)
+            for idx,coords in self.prints.items():
+                for loop,point in zip(mesh.polygons[idx].loop_indices,coords):
+                    uv.data[loop].uv=point
         mesh.update()
         obj = bpy.data.objects.new(name,mesh)
         self.group.objects.link(obj)
@@ -661,14 +718,17 @@ def _portals(g,rows,gaps,tag,upper):
         _rail(g,a-.1,b+.1,d2+.06,z2,.93)
         if upper or (g.side>0 and not tunnel):
             # Hoardings stand on the parapet. The open aperture remains below.
-            name='DANI' if g.side<0 else 'ESPETEC'
+            name='ESPETEC' if upper and g.side>0 else 'DANI'
             g.box('Carpintería',a-.085,b+.085,d2-.056,d2+.024,z2-.16,z2+.762)
             g.box('Marfil',a-.055,b+.055,d2-.066,d2-.055,z2-.127,z2+.734)
-            g.box('Ribete',a+.041,b-.041,d2-.076,d2-.064,z2-.028,z2+.025)
+            if name=='DANI':
+                g.print_panel('goles',13,a-.047,b+.047,d2-.071,z2-.119,z2+.726)
+            else:
+                g.box('Ribete',a+.041,b-.041,d2-.076,d2-.064,z2-.028,z2+.025)
+                g.label(name,'Óxido',x,d2-.085,z2+.349,w*.86,.349,style='cursiva')
             for u in (a+.025,b-.025):
                 for h in (z2-.074,z2+.68):
                     g.rod('Tuerca',(u,d2-.067,h),(u,d2-.083,h),.018,6)
-            g.label(name,'Óxido',x,d2-.085,z2+.349,w*.86,.49 if g.side<0 else .349,style='cursiva')
         elif tunnel:
             # Slab cheeks with blue skirting, return strip and recessed ceiling tubes.
             for edge in (a,b):
@@ -864,16 +924,22 @@ def _ribbon(g,rows,east):
                 ('Marfil','Azul',''),('Verde','Marfil','Gama Jardí'),
                 ('Marfil','Azul',''),('Óxido','Marfil','Caixa de Sabadell'),
                 ('Ocre','Tinta','OPEL  ·  MOTOR REPRIS')]
+        # Label order in the archive runs from Gol Sud to Gol Nord, i.e. -X.
+        panels.reverse()
     for i,(bg,fg,name) in enumerate(panels):
         a=-EDGE+BAY*i
         b=a+BAY
         g.box(bg,a+.012,b-.012,d-.392,d-.341,z-.51,z+.31)
-        if name:
-            # Each panel is almost planar. Place the baseline tangentially.
-            style=('cursiva' if name=='DANI' else 'serif' if 'Caixa' in name
-                   else 'estrecha' if 'REPRIS' in name else 'anuncio')
-            length=BAY*(.49 if name=='DANI' else .87)
-            g.label(name,fg,(a+b)/2,d-.447,z-.105,length,.58,style=style)
+        cell={'DANI':14,'MOTOR REPRIS':15,'OPEL  ·  MOTOR REPRIS':15,
+              'CAIXA DE TERRASSA':13,'Caixa de Sabadell':11}.get(name)
+        if cell is not None and not (cell==11 and bg!='Azul'):
+            # Double printed strips fit the near 15:1 aspect of each structural bay.
+            for j in (0,1):
+                u=a+j*BAY*.5
+                g.print_panel('campo',cell,u+.019,u+BAY*.5-.019,d-.397,z-.502,z+.302)
+        elif name:
+            style='serif' if 'Caixa' in name else 'anuncio'
+            g.label(name,fg,(a+b)/2,d-.447,z-.105,BAY*.87,.58,style=style)
         for j in range(5):
             u=a+j*BAY/4
             g.box('Chapa mate',u-.014,u+.014,d-.402,d-.384,z-.51,z+.307)
