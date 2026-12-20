@@ -86,7 +86,7 @@ def _palette():
         return m
 
     ink=mk('Cartelería impresa', 'F0ECDE', .61)
-    source=bpy.data.images.load(str(ATLAS),check_existing=True)
+    source=bpy.data.images.get(ATLAS.name) or bpy.data.images.load(str(ATLAS),check_existing=True)
     source.pack()
     source.filepath='//assets/'+ATLAS.name
     nodes=ink.node_tree.nodes
