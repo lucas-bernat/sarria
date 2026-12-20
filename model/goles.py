@@ -66,6 +66,25 @@ def _palette():
             nt.links.new(bump.outputs[0], p.inputs['Normal'])
         return m
 
+    def bounced(name,tone,energy,metal=0,warm=False):
+        # Aproximación de la irradiancia difusa que llega de las aberturas
+        # laterales a las piezas de la galería. No introduce luces de escena.
+        m=mk(name,tone,.84 if not metal else .47,metal,weather=True)
+        tree=m.node_tree
+        shader=tree.nodes.get('Principled BSDF')
+        tint=tree.nodes.new('ShaderNodeMixRGB')
+        tint.location=(-270,-390)
+        tint.blend_type='MULTIPLY'
+        tint.inputs[0].default_value=1.
+        tint.inputs[2].default_value=(1.,.79,.55,1.) if warm else (.69,.82,1.,1.)
+        tint.label='Rebote interior' if warm else 'Rebote de luz de cielo'
+        tree.links.new(shader.inputs['Base Color'].links[0].from_socket,tint.inputs[1])
+        tree.links.new(tint.outputs[0],shader.inputs['Emission Color'])
+        shader.inputs['Emission Strength'].default_value=energy
+        # Como en un mapa de luz horneado, no se muestrean como lámparas.
+        m.cycles.emission_sampling='NONE'
+        return m
+
     ink=mk('Cartelería impresa', 'F0ECDE', .61)
     source=bpy.data.images.load(str(ATLAS),check_existing=True)
     source.pack()
@@ -98,8 +117,18 @@ def _palette():
         'back': mk('Pizarra', '242B32', .58, .23),
         'dark': mk('Lamas', '10161D', .57, .18),
         'glass': mk('Cristal de cabina', '22343E', .13, .54),
-        'jamb': mk('Cemento en umbría', '77756D', .91, weather=True),
-        'basement': mk('Fábrica bajo grada', '4C4A44', .94, weather=True),
+        'jamb': bounced('Cemento en umbría','AEA89D',.025),
+        'basement': bounced('Fábrica bajo grada','77766F',.016),
+        'gallery': bounced('Encalado de galería','BBBAB0',.018),
+        'innerrail': bounced('Tubo de escalera','B2B6AE',.068,.47),
+        'skirting': bounced('Zócalo de azulejo','3A5969',.039),
+        'nosings': bounced('Borde de huella','D7CFC0',.04),
+        'glassblock': bounced('Pavés de galería','99ACB1',.089),
+        'glassold': bounced('Pavés envejecido','899B9B',.081),
+        'opaline': bounced('Plafón de galería','E3DFCA',.36,warm=True),
+        'patina': bounced('Encalado del recodo','ACA193',.029,warm=True),
+        'exit': bounced('Placa de salida','365E54',.076,warm=True),
+        'ivory': bounced('Letra de salida','FFF1CE',.15,warm=True),
         'seal': mk('Goma de estanqueidad', '272929', .79),
         'bulb': mk('Lámpara de vidrio', 'E6E4D1', .17, .24),
         'alum': mk('Reflector parabólico', 'B1B8BB', .28, .74),
@@ -486,28 +515,53 @@ class _End:
             stop=span+2.85
             dest=self.top*.5-.13 if lo>20 else .025
             n=max(1,ceil((z0-dest)/.175))
-            tread=min(.30,(stop-1.48)/n)
+            begin=.84
+            tread=min(.30,(stop-begin-1.34)/n)
             rise=(z0-dest)/n
-            begin=.34
             last=begin+n*tread
             wall('stone',a,b,-.26,begin,z0-.28,z0-.009)
+            wall('nosings',a,b,begin-.077,begin+.014,z0-.042,z0-.007)
+            for delta in (.021,.042):
+                wall('stain',a,b,begin-delta-.004,begin-delta,z0-.007,z0-.004)
             for j in range(n):
                 h=z0-(j+1)*rise
                 d=begin+j*tread
                 wall('jamb',a,b,d,d+tread,h-.24,h)
-                wall('stain',a,b,d-.007,d+.042,h-.029,h+.001)
+                wall('nosings' if j<7 else 'jamb',a,b,d+tread-.061,d+tread+.012,h-.033,h+.002)
+                wall('stain',a+.14,b-.14,d+tread-.026,d+tread-.019,h+.002,h+.004)
             wall('basement',a,b,last,stop+.1,dest-.28,dest-.004)
 
             if not self.south:
                 wall('basement',a-1.26,b+1.26,stop+.68,stop+.85,dest-.22,ceil_z+.14)
             # Retorno situado detrás del último peldaño. Una pared se interrumpe
             # antes de llegar a él para dejar el desembarco lateral en recodo.
-            wall('basement',a-.03,b+.03,stop,stop+.19,dest-.16,top+.14)
+            wall('patina',a-.03,b+.03,stop,stop+.19,dest-.16,top+.14)
             # El codo de la galería evita vistas directas al exterior.
-            v=a-.94 if idx%2==0 else b+.94
+            v=a-1.28 if idx%2==0 else b+1.28
             wall('basement',v-.10,v+.10,stop-2.05,stop+.78,dest-.12,ceil_z+.13)
             wall('basement',min(v,q),max(v,q),stop-1.37,stop+.2,dest-.19,dest-.009)
             wall('basement',min(v,q),max(v,q),stop-1.42,stop+.2,ceil_z,ceil_z+.17)
+            # La galería se dobla hacia un vano lateral. El pasamanos continúa
+            # alrededor de la esquina y remata contra la pared, a 94 cm del suelo.
+            exit_y=(a-.75 if idx%2==0 else b+.75)
+            corners=[point(q,stop-.22,dest+.94),point(exit_y,stop-.22,dest+.94),
+                     point(exit_y,stop-1.34,dest+.94)]
+            _line(corners,g,'innerrail',.033,8)
+            for pp in corners:
+                g.rod('beam',pp-UP*.965,pp,.021)
+            # Pavés alto, remetido en su cerco. Filtra luz fría desde el exterior.
+            # Las ocho piezas no dan una vista directa a la calle ni al césped.
+            left=q-.83
+            glass_z=ceil_z-.846
+            wall('jamb',left-.04,q+.87,stop-.096,stop,glass_z-.058,glass_z+.452)
+            for col in range(8):
+                for row in range(2):
+                    y=left+col*.208
+                    h=glass_z+row*.196
+                    wall('glassblock' if (col+row+idx)%7 else 'glassold',
+                         y,y+.19,stop-.112,stop-.091,h,h+.175)
+            wall('skirting',a,b,stop-.036,stop,dest+.05,dest+1.053)
+            wall('jamb',a,b,stop-.039,stop,dest+1.056,dest+1.12)
             wall('slab',a-.05,b+.05,mouth,span+.32,ceil_z,top)
             wall('jamb',a+.03,b-.03,mouth+.14,span+.31,ceil_z-.026,ceil_z+.015)
             wall('basement',a,b,span+.3,stop+.04,ceil_z,ceil_z+.15)
@@ -526,7 +580,13 @@ class _End:
                 # Un pequeño retranqueo deja a la vista el espesor del jambaje.
                 inner=side+sgn*thick
                 k,l=sorted((inner,inner+sgn*.019))
-                wall('jamb',k,l,mouth+.16,span+.3,dest-.1,ceil_z)
+                wall('gallery',k,l,mouth+.16,end,dest-.1,ceil_z)
+                # Guardapolvo cerámico y pintura del zócalo en pendiente.
+                k,l=sorted((inner+sgn*.019,inner+sgn*.038))
+                wall('skirting',k,l,begin,last,(z0-.07,dest-.07),(z0+.78,dest+.78))
+                wall('nosings',k,l,begin,last,(z0+.78,dest+.78),(z0+.833,dest+.833))
+                wall('skirting',k,l,last,end,dest-.045,dest+.78)
+                wall('jamb',k,l,last,end,dest+.78,dest+.833)
                 wall('lip',left-.01,right+.01,mouth-.068,mouth+.033,z0-.32,top+.02)
                 # Quitamiedos de coronación y pasamanos descendente independiente.
                 edge=side+sgn*.046
@@ -544,7 +604,9 @@ class _End:
                 g.rod('beam',floor,floor+UP*.935,.026)
                 trace=[point(low,d,h+.935) for d,h in ((.055,z0),(begin,z0),
                         (last,dest),(stop-1.32,dest))]
-                _line(trace,g,'steel',.031,8)
+                _line(trace,g,'innerrail',.034,8)
+                for v0 in trace[:2]:
+                    g.rod('innerrail',v0-UP*.032,v0+UP*.029,.038,8)
                 for j in range(1,n,4):
                     p=point(low,begin+(j-.5)*tread,z0-j*rise)
                     g.rod('beam',p,p+UP*(.935+.5*rise),.023)
@@ -566,7 +628,18 @@ class _End:
                 wall('jamb',a+.05,b-.05,t,t+.14,ceil_z-.087,ceil_z+.015)
             f=point(q,span+.50,ceil_z-.038)
             g.box('beam',f,(1.04,.087,.226),axes)
-            g.box('lamp',f-UP*.057,(.96,.046,.164),axes)
+            g.box('opaline',f-UP*.057,(.96,.046,.164),axes)
+            # Si la salida queda a la izquierda, las flechas de los dos
+            # sentidos cambian de mano al invertir el eje longitudinal.
+            arrow_side=self.s if idx%2==0 else -self.s
+            centre=point(q,stop-.05,max(dest+2.03,z0+.37))
+            g.box('exit',centre,(1.03,.263,.063),axes)
+            self.text('SORTIDA','ivory',centre+normal*.034-edge*arrow_side*.098,
+                      normal,.64,.123)
+            tip=centre+normal*.043+edge*arrow_side*.447
+            g.rod('ivory',tip-edge*arrow_side*.168,tip,.012,5)
+            for dz in (-.054,.054):
+                g.rod('ivory',tip-edge*arrow_side*.061+UP*dz,tip,.012,5)
 
     def structure(self):
         g=self.parts['Pórticos y vigas']
@@ -578,9 +651,23 @@ class _End:
                                      -8.1,-3.2,3.2,8.1,14.1,19,25,29.5,35.1,35.75,36.35,36.95,37.5])
         for q in spans:
             p=lambda t,z : self.p(q,self.depth*t,z)
-            g.girder('slab',p(.025,.06),p(1,self.top-.65),.39,.64)
+            # Las zancas siguen tanto las mesetas como la excepción de la
+            # cabina. Una viga recta de extremo a extremo rompería las huellas.
+            platform=self.south and -10.5<q<4.5
+            levels=[(0.,-.035)]
+            for row in sorted(self.passes):
+                if platform and row>33:
+                    break
+                levels.extend(((self.d(row-1)/self.depth,self.z(row-1)-.67),
+                               (self.d(row)/self.depth,self.z(row-1)-.64)))
+            if platform:
+                levels.append((self.d(34)/self.depth,self.z(33)-.61))
+            levels.append((1.,(self.z(33) if platform else self.top)-.61))
+            for (d0,h0),(d1,h1) in zip(levels,levels[1:]):
+                g.girder('slab',p(d0,h0),p(d1,h1),.39,.64)
             for t in (.56,.938):
-                z=self.top*t-.36
+                z=next(a+(b-a)*(t-i)/(j-i) for (i,a),(j,b) in zip(levels,levels[1:]) if i<=t<=j)
+                z+=.08
                 pt=p(t,0)
                 g.box('slab',pt+UP*(z/2-.08),(.49,.54,z+.16))
                 g.box('slab',pt+UP*.18,(.69,.75,.43))
@@ -590,6 +677,8 @@ class _End:
             for frac,z in ((.936,self.top-.90),(.56,self.top*.53-.53),(.94,self.top*.5-.4)):
                 if frac==.56 and any(a<q<b for _,_,q in self.portals):
                     continue
+                if self.south and a<4.5 and b>-10.5:
+                    z=min(z,self.z(33)-.63)
                 g.girder('slab',self.p(a,self.depth*frac,z),self.p(b,self.depth*frac,z),.34,.56)
             self.patch(g,'slab',a,b,self.depth*.91,self.depth*.984,self.top*.5-.13,self.top*.5-.13,.22)
             # Dark passage openings, light metal fences and gates.
@@ -644,9 +733,12 @@ class _End:
         p=base+UP*(7.68+.17*sin(i))
         g.rod('steel',base-UP*.36,p+UP*.25,.058,9,.033)
         g.rod('gold',p+UP*.25,p+UP*.35,.053,8,.027)
-        wind=V((.33,.944,0)).normalized()
+        # La brisa común encuentra remolinos detrás de cada bastidor.
+        heading=.33+.19*sin(2.16*i)
+        wind=V((sin(heading),cos(heading),0))
         normal=UP.cross(wind)
-        for dz in (0,-1.25):
+        height=1.25+.08*cos(i*1.73)
+        for dz in (0,-height):
             g.rod('paint',p+UP*dz,p+UP*dz+wind*.094,.015)
         g.rod('paint',p+wind*.075,base+wind*.05,.007,5)
         g.rod('beam',base+UP*.3,base+UP*.83,.077)
@@ -659,11 +751,11 @@ class _End:
                 t=k/nu
                 fold=.136*sin(8.7*t+2.15*v+i)+.061*sin(19*t-2.1*v+i*.83)
                 hem=.021*sin(37*t+13*v+i)
-                reach=t*(2.01+.11*cos(i))*(1-.065*v)
-                droop=(.39+.15*sin(i*.73))*t**1.24
+                reach=t*(1.94+.19*cos(i*1.15))*(1-.065*v)
+                droop=(.51+.28*sin(i*1.82))*t**1.24
                 shape=(.72+.28*v)*t**.51
                 pts.append(p+wind*(.081+reach)+normal*shape*(fold+hem)
-                           -UP*(v*1.25+droop+shape*.075*sin(7*t+i+v)))
+                           -UP*(v*height+droop+shape*.095*sin(7*t+i+v)))
         g.v.extend(pts)
         for j in range(nv):
             mat=('roig' if (j//2)%2 else 'groc') if senyera else ('mar' if (j//6)%2==0 else 'sal')
