@@ -20,6 +20,10 @@ with ctx.temp_override(window=w,area=area,region=region):
         retrato='--retrato' in sys.argv
         if retrato:
             ui.p.evento('O')
+            # Desde la fila contigua, de perfil mientras el aficionado mira al campo.
+            ui.p.azimut = ui.p.cuerpo + 1.65
+            ui.p.elevacion = -.045
+            ui.p.distancia_foto = 1.34
         else:
             ui.p.giro=.79
             ui.p.zoom=2.19

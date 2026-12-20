@@ -50,7 +50,7 @@ El paseo se hace en primera persona sobre dos recorridos de la maqueta, en modo 
 Hay 28 cámaras en la colección **00 Vistas y luz**. Para cambiar de punto de vista, selecciona otra cámara en el listado de objetos y usa **Vista → Cámaras → Establecer objeto activo como cámara** en la vista 3D.
 
 - **12** ofrece un sobrevuelo continuo de diez segundos en los fotogramas 1–240.
-- **13** contiene el vídeo completo a 24 fps. El plano aéreo ocupa los fotogramas 1–96. En el 97 se llega a la fachada, en el 255 comienza la escalera y en el 438 se alcanza la grada.
+- **13** contiene el recorrido de 24 segundos. El vídeo se entrega en 1920 × 1080 a 24 fps con sonido estéreo. El plano aéreo ocupa los fotogramas 1–96. En el 97 se llega a la fachada, en el 255 comienza la escalera y en el 438 se alcanza la grada.
 - **18**, **22** y **23** son cámaras esféricas desde la tribuna, Preferència y el centro del campo. Se renderizan con Cycles en formato 2:1.
 - **09** muestra la [planta en los ejes del estadio](renders/Sarria-09.png). **21** muestra la [planta orientada a norte](renders/Sarria-21.png) con el encuadre de la ortofoto de 1994.
 
