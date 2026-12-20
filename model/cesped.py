@@ -310,7 +310,11 @@ class _Lines(_Geometry):
                 coords.extend((.5,.5)*len(inds))
                 continue
             a,b,c=[Vector(self.v[i]) for i in inds[:3]]
-            across = (0,1,1,0) if (a-b).length<(b-c).length else (0,0,1,1)
+            # A corner-arc segment is shorter than the width of the line.
+            # Fade the radial edges only, never the joins between arc segments.
+            delta0=abs((a-b).length-LINE)
+            delta1=abs((b-c).length-LINE)
+            across = (0,1,1,0) if delta0<delta1 else (0,0,1,1)
             for t in across:
                 coords.extend((t,.5))
         uv.data.foreach_set("uv",coords)
@@ -668,24 +672,69 @@ def _chair(g,cx,cy,width,m):
 
 
 def _corner_flags(col,m):
-    g = _Geometry("04 · Banderines de esquina",col)
+    """Blue and white striped cloth hanging almost vertically beside the staff.
+
+    The club photograph of 21 June 1997 shows the near corner from outside the
+    quarter circle. The folds and the unseen reverse are interpretive.
+    """
+    g = _Geometry("04 · Banderines de esquina · junio de 1997",col)
+    stripe=[]
+    for name,color in (("Azul", (20,52,103)), ("Blanco", (235,233,221))):
+        fabric=_weather(_material("Banderín · "+name,color,.8),236.,.00067,.56,.14)
+        fabric.node_tree.nodes['Principled BSDF'].inputs['Sheen Weight'].default_value=.25
+        stripe.append(fabric)
+
+    # Sections across the hanging cloth. Right and depth are measured in
+    # the local axes of each corner, with the staff at (0,0). A low outer
+    # fold turns back behind the hoist instead of extending into play.
+    leading=[Vector(v) for v in (
+        (-.012,.014,1.532),(-.023,.068,1.493),(-.033,.122,1.437),
+        (-.013,.162,1.379),(.022,.121,1.319),(.041,.072,1.251),(.056,.036,1.178))]
+    trailing=[Vector(v) for v in (
+        (-.012,.015,1.153),(-.115,.022,1.126),(-.085,.078,1.061),
+        (-.041,.111,.994),(-.035,.134,.913),(-.012,.098,.867),(.068,.035,.956))]
+
+    def curve(points,u):
+        scaled=u*(len(points)-1)
+        k=min(int(scaled),len(points)-2)
+        a,b,c,d=points[max(k-1,0)],points[k],points[k+1],points[min(k+2,len(points)-1)]
+        t=scaled-k
+        return (2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t*t*t)*.5
+
     for sx in (-1,1):
         for sy in (-1,1):
             x,y = sx*(HALF_X-LINE/2),sy*(HALF_Y-LINE/2)
-            g.rod((x,y,0),(x,y,1.565),.020,m['white'],14)
-            g.rod((x,y,.01),(x,y,.085),.038,m['steel'],12)
-            g.rod((x,y,1.54),(x,y,1.581),.025,m['blue'],12)
+            g.rod((x,y,0),(x,y,1.566),.016,m['white'],18)
+            g.rod((x,y,.002),(x,y,.144),.0185,m['metal'],14)
+            g.rod((x,y,.122),(x,y,.146),.027,m['steel'],14)
+            g.rod((x,y,1.558),(x,y,1.576),.019,m['steel'],16)
+            g.rod((x,y,1.566),(x,y,1.58),.014,m['metal'],16)
+            for h in (1.16,1.511):
+                g.rod((x,y,h),(x,y,h+.014),.0193,stripe[1],16)
+            angle=atan2(-sy,-sx)+.053*(sx+sy)
+            front=Vector((cos(angle),sin(angle),0))
+            right=Vector((front.y,-front.x,0))
             def point(u,v):
-                theta = .65*sx+1.34*sy
-                ripple = .057*sin(8.5*u+1.42*v+theta) * u**.72
-                return (x+.394*u, y-.087*u + ripple,
-                        1.524 - v*.296 - u*u*.090 + .025*sin(u*pi*2-v)*u)
-            for i in range(18):
-                for j in range(10):
-                    aa, bb = i/18, (i+1)/18
-                    cc, dd = j/10,(j+1)/10
-                    g.patch([point(aa,cc),point(bb,cc),point(bb,dd),point(aa,dd)],
-                            m['blue'] if j<5 else m['white'])
+                a,d,z=curve(leading,u).lerp(curve(trailing,u),v)
+                fold=sin(pi*v)*sin(pi*u)
+                a+=.009*fold*sin(13*u+v+sy*.21)
+                d+=.011*fold*sin(16*u-2*v+sx*.49)
+                z+=.008*fold*cos(11*u+3.7*v)
+                return tuple(Vector((x,y,z))+right*a+front*d)
+
+            nu,nv=30,25
+            start=len(g.v)
+            for i in range(nu+1):
+                for j in range(nv+1):
+                    g.v.append(point(i/nu,j/nv))
+            for i in range(nu):
+                for j in range(nv):
+                    k=start+i*(nv+1)+j
+                    g.face((k,k+nv+1,k+nv+2,k+1),stripe[(j//5)%2],True)
+            for i in range(nu):
+                g.rod(point(i/nu,1),point((i+1)/nu,1),.0017,stripe[0],5,False)
+            for j in range(nv):
+                g.rod(point(1,j/nv),point(1,(j+1)/nv),.0016,stripe[0],5,False)
     g.finish()
 
 
