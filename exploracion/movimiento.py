@@ -156,6 +156,42 @@ class Terreno:
                 tope = max(0., (punto-orig).length-.14)
         return tope
 
+    def butaca(self, p, giro):
+        """Busca solo al pulsar E. Cada módulo de la tribuna contiene varias plazas."""
+        opciones = []
+        mirada = Vector((sin(giro), -cos(giro), 0.))
+        for ob in self.escena.objects:
+            if ob.type != 'MESH' or not ob.data.name.startswith('Módulo de butacas · '):
+                continue
+            m = ob.matrix_world
+            centro = m.translation
+            if abs(centro.z-p.z) > .34 or (centro-p).length > 4.65:
+                continue
+            # El molde de tribunas._seatline usa pasos locales de medio metro.
+            ancho = ob.bound_box[6][0] - ob.bound_box[0][0]
+            n = round(ancho/.5)
+            frente = -(m.to_3x3().col[1]).normalized()
+            for i in range(n):
+                q = m @ Vector(((i-(n-1)*.5)*.5, 0., 0.))
+                delta = q-p
+                d = delta.length
+                if d > 1.55:
+                    continue
+                coste = d + .6*abs(delta.z) - .22*delta.dot(mirada)
+                opciones.append((coste,q,frente))
+        for _,q,frente in sorted(opciones,key=lambda a:a[0]):
+            # No atravesar los muros del túnel ni una barandilla para entrar.
+            paso = q + Z*.88 - (p + Z*.94)
+            if self.impacto(p+Z*.94, paso.normalized(), paso.length) is not None:
+                continue
+            cubeta = self.impacto(q+Z*.51, -Z, .21)
+            if cubeta is None or not .33 < cubeta.z-q.z < .41:
+                continue
+            if self.impacto(q+Z*.48, Z, .92) is not None:
+                continue
+            return q, atan2(frente.x,-frente.y), cubeta.z-q.z+.006
+        return None
+
 
 class Paseante:
     def __init__(self, terreno):
@@ -164,6 +200,9 @@ class Paseante:
         self.zoom = 2.95
         self.pulsadas = set()
         self.raton = None
+        self.sentado = False
+        self.aviso_butaca = False
+        self.retorno = None
         self.saltar('ONE')
 
     def saltar(self, tecla):
@@ -175,6 +214,8 @@ class Paseante:
         q.z = suelo
         if not self.terreno.libre(q):
             return False
+        self.sentado = self.aviso_butaca = False
+        self.retorno = None
         self.pos, self.z, self.sitio = q, suelo, nombre
         self.inicio = self.giro = self.cuerpo = yaw
         self.paso = self.ritmo = self.avance = 0.
@@ -183,6 +224,27 @@ class Paseante:
         self.raton = None
         self.pulsadas.clear()
         return True
+
+    def alternar_butaca(self):
+        if self.sentado:
+            self.pos,self.giro,self.cuerpo,self.inicio,self.inclinacion = self.retorno
+            self.retorno = None
+            self.sentado = False
+        else:
+            asiento = self.terreno.butaca(self.pos,self.giro)
+            self.aviso_butaca = asiento is None
+            if asiento is None:
+                return
+            self.retorno = self.pos.copy(),self.giro,self.cuerpo,self.inicio,self.inclinacion
+            self.pos,self.cuerpo,self.altura_asiento = asiento
+            self.inicio = self.giro = self.cuerpo
+            self.inclinacion = -.075
+            self.sentado = True
+        self.z = self.pos.z
+        self.paso = self.ritmo = 0.
+        self.brazo = self.zoom
+        self.pulsadas.clear()
+        self.raton = None
 
     def evento(self, tecla, valor='PRESS', pos=None):
         tecla = NUMEROS.get(tecla,tecla)
@@ -198,8 +260,11 @@ class Paseante:
         elif valor == 'RELEASE':
             self.pulsadas.discard(tecla)
         elif valor == 'PRESS':
+            self.aviso_butaca = False
             if tecla in LUGARES:
                 self.saltar(tecla)
+            elif tecla == 'E':
+                self.alternar_butaca()
             elif tecla in TECLAS:
                 self.pulsadas.add(tecla)
             elif tecla == 'C':
@@ -222,7 +287,9 @@ class Paseante:
         s = int('D' in t)-int('A' in t)
         carrera = bool(t & {'LEFT_SHIFT','RIGHT_SHIFT'})
         recorrido = 0.
-        if (f or s) and dt:
+        if self.sentado:
+            self.giro = limitar(self.giro,self.cuerpo-1.48,self.cuerpo+1.48)
+        if (f or s) and dt and not self.sentado:
             a = self.giro
             dir = Vector((sin(a)*f-cos(a)*s, -cos(a)*f-sin(a)*s, 0.)).normalized()
             q = self.terreno.avanzar(self.pos, dir * (3.65 if carrera else 1.68) * dt)
@@ -265,17 +332,21 @@ class Paseante:
         return 'Sarrià'
 
     def pose(self):
+        if self.sentado:
+            self.giro = limitar(self.giro,self.cuerpo-1.48,self.cuerpo+1.48)
         a = self.giro
         pies = Vector((self.pos.x, self.pos.y, self.z))
         frente = Vector((sin(a),-cos(a),0))
         if self.tercera:
-            v = limitar(self.inclinacion-.145,-1.26,.95)
+            v = limitar(self.inclinacion-(.245 if self.sentado else .145),-1.26,.95)
             dir = frente*cos(v)+Z*sin(v)
-            pivote = pies + Z*1.23
+            pivote = pies + Z*(self.altura_asiento+.61 if self.sentado else 1.23)
             maximo = self.terreno.distancia_camara(pivote,-dir,Vector((-cos(a),-sin(a),0)),self.zoom)
             self.brazo = min(maximo,self.brazo)
             if self.brazo > .86:
                 return pivote-dir*self.brazo, dir, True
         v = self.inclinacion
         ojo = pies+Z*(1.635-.012*cos(2*self.paso)*self.ritmo)
+        if self.sentado:
+            ojo = pies+Z*(self.altura_asiento+.778)+Vector((sin(self.cuerpo),-cos(self.cuerpo),0.))*.229
         return ojo, frente*cos(v)+Z*sin(v), False

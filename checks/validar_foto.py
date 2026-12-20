@@ -1,0 +1,33 @@
+"""Comprueba el modo foto con la postura sentada en la escena de entrega."""
+import bpy, importlib.util, json, sys
+from pathlib import Path
+
+base=Path(__file__).resolve().parents[1]
+spec=importlib.util.spec_from_file_location('paseo_prueba',base/'exploracion/explorar.py')
+paseo=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(paseo)
+foto=paseo.modulo('fotografia')
+ctx=bpy.context
+w=ctx.window_manager.windows[0]
+area=max((a for a in w.screen.areas if a.type=='VIEW_3D'),key=lambda a:a.width*a.height)
+region=next(r for r in area.regions if r.type=='WINDOW')
+with ctx.temp_override(window=w,area=area,region=region):
+    ui=paseo.Sesion(ctx)
+    try:
+        ui.p.evento('TWO')
+        ui.p.evento('E')
+        assert ui.p.sentado
+        ui.p.giro=.79
+        ui.p.zoom=2.19
+        ui.p.inclinacion=.022
+        ui.mostrar()
+        enc=json.loads(json.dumps(foto.encuadre(ui,16/9)))
+        assert enc['cuerpo']
+        print('POSE',enc['ojo'],enc['rumbo'],len(enc['cuerpo']),flush=True)
+    finally:
+        ui.cerrar()
+salida=base/'renders/Desde-la-butaca.png'
+salida.parent.mkdir(exist_ok=True)
+foto.revelar(salida,enc)
+assert salida.is_file()
+print('FOTO OK',salida)

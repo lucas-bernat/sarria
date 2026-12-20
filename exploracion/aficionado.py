@@ -1,13 +1,14 @@
-"""Aficionado blanquiazul temporal. Mallas articuladas, sin ficheros externos."""
-from math import sin, cos, pi, sqrt, atan2
+"""Aficionado de Sarrià. Doce piezas, reutilizables en el visor y en las fotos."""
+from math import sin, cos, pi, sqrt, atan2, acos
 from mathutils import Vector, Matrix
 import bpy
 
 PALETA = {
-    'marino':'132744', 'azul':'1857AC', 'vivo':'2474CF', 'blanco':'F2F2E8',
-    'pelo':'372820', 'piel':'C08A65', 'mejilla':'AD7053', 'sombra':'352825',
-    'vaquero':'37516E', 'costura':'58728B', 'tejido':'2D435F', 'suela':'BCC6C2',
-    'cuero':'92593A', 'goma':'252C36', 'oro':'EFB64A',
+    'marino':'14284C', 'azul':'1655AD', 'vivo':'3576C2', 'blanco':'F2F1E9',
+    'pelo':'30241F', 'mechon':'47332A', 'piel':'C38763', 'mejilla':'B36F50',
+    'sombra':'3E2723', 'labio':'8F4F3B', 'vaquero':'435977', 'costura':'647895',
+    'tejido':'334965', 'suela':'B5BAB7',  'goma':'252C36',
+    'lona':'D6D8D2', 'ojal':'939891',
 }
 
 def color(h):
@@ -15,17 +16,16 @@ def color(h):
 
 
 class Forma:
-    """Secciones elípticas con centros desplazables para ropa, calzado y cara."""
+    """Anillos de sección variable. El frente del aficionado es −Y."""
     def __init__(self):
         self.v, self.f, self.m = [], [], []
 
-    def perfil(self, filas, tono, n=24):
+    def anillos(self, filas, tono):
         base=len(self.v)
+        n=len(filas[0])
         for k, fila in enumerate(filas):
-            z,rx,ry,*centro=fila
-            x,y=(centro or (0.,0.))
-            self.v.extend((x+rx*cos(i*2*pi/n), y+ry*sin(i*2*pi/n), z) for i in range(n))
-            if not k:
+            self.v.extend(fila)
+            if k==0:
                 continue
             for i in range(n):
                 a=base+(k-1)*n+i
@@ -36,24 +36,47 @@ class Forma:
         self.f.extend((tuple(range(base+n-1,base-1,-1)),tuple(range(fin,fin+n))))
         self.m.extend([tono if isinstance(tono,str) else tono(1,0,n)]*2)
 
-    def ovalo(self,x,y,z,a,b,c,tono,n=16):
-        self.perfil([(z+c*sin(t),a*cos(t),b*cos(t),x,y)
-                     for t in (-1.52,-1.16,-.78,-.36,0,.36,.78,1.16,1.52)],tono,n)
+    def perfil(self, filas, tono, n=24, pliegue=None):
+        curvas=[]
+        for z,rx,ry,*centro in filas:
+            x,y=(centro or (0.,0.))
+            fila=[]
+            for i in range(n):
+                a=2*pi*i/n
+                dr,dz = pliegue(a,z) if pliegue else (0.,0.)
+                fila.append((x+(rx+dr)*cos(a), y+(ry+dr)*sin(a), z+dz))
+            curvas.append(fila)
+        self.anillos(curvas,tono)
 
-    def cinta(self,x,y,z,a,b,h,tono,n=24):
-        self.perfil([(z-h/2,a,b,x,y),(z+h/2,a,b,x,y)],tono,n)
+    def ovalo(self,x,y,z,a,b,c,tono,n=14):
+        self.perfil([(z+c*sin(t),a*cos(t),b*cos(t),x,y)
+                     for t in (-1.52,-1.12,-.73,-.31,0,.31,.73,1.12,1.52)],tono,n)
+
+    def hilo(self, puntos, radio, tono, n=6):
+        """Vivo, costura o cordón de sección redonda."""
+        p=list(map(Vector,puntos))
+        anillos=[]
+        u=None
+        for k,centro in enumerate(p):
+            eje=(p[min(k+1,len(p)-1)]-p[max(k-1,0)]).normalized()
+            if u is None:
+                u=eje.orthogonal().normalized()
+            u=(u-eje*u.dot(eje)).normalized()
+            v=eje.cross(u)
+            anillos.append([tuple(centro+radio*(cos(2*pi*i/n)*u+sin(2*pi*i/n)*v)) for i in range(n)])
+        self.anillos(anillos,tono)
 
     def crear(self, actor, nombre):
         me=bpy.data.meshes.new(nombre)
         actor.mallas.append(me)
         me.from_pydata(self.v,[],self.f)
-        indices = {}
+        indices={}
         for nombre_mat in dict.fromkeys(self.m):
             indices[nombre_mat]=len(me.materials)
             me.materials.append(actor.materiales[nombre_mat])
         me.polygons.foreach_set('material_index',[indices[mat] for mat in self.m])
         for cara in me.polygons:
-            cara.use_smooth = len(cara.vertices)==4
+            cara.use_smooth=len(cara.vertices)==4
         me.update()
         ob=bpy.data.objects.new(nombre,me)
         actor.grupo.objects.link(ob)
@@ -64,100 +87,183 @@ class Forma:
 
 def torso():
     g=Forma()
-    # El origen se sitúa entre las caderas. El frente del personaje es -Y.
-    g.perfil([(-.089,.149,.110),(-.026,.175,.131),(.085,.155,.108)],'vaquero')
-    g.cinta(0,0,.054,.162,.121,.028,'cuero')
+    g.perfil([(-.097,.104,.076),(-.082,.138,.104),(-.046,.155,.116),
+              (.011,.154,.117),(.081,.138,.102)],'vaquero')
+    # Camiseta holgada, dobladillo algo caído en la espalda y tejido recogido a la cintura.
     def rayas(k,i,n):
         if k==1: return 'marino'
+        if k==2: return 'vivo'
         u=abs(cos((i+.5)*2*pi/n))
-        return 'azul' if u<.196 or .53<u<.83 else 'blanco'
-    g.perfil([(.023,.182,.133),(.038,.184,.134),(.072,.187,.135),
-              (.12,.171,.122),(.18,.173,.126),(.285,.186,.136,0,-.008),
-              (.415,.209,.138,0,-.012),(.472,.210,.122,0,-.004),
-              (.504,.182,.108),(.535,.104,.088)],rayas,48)
-    g.cinta(0,0,.543,.075,.073,.117,'piel')
-    g.perfil([(.507,.127,.114),(.531,.124,.111),(.547,.108,.099)],'marino')
-    # Bufanda de punto, vuelta al cuello y dos extremos a distinta altura.
-    for i in range(5):
-        g.cinta(0,0,.525+.013*i,.121-.002*i,.116-.002*i,.014,
-                ('vivo','blanco','azul','azul','marino')[i])
+        return 'azul' if u<.22 or .60<u<.94 else 'blanco'
+    def tela(a,z):
+        suelto=max(.20,1.-1.75*z)
+        f=.0051*sin(11*a+z*3)+.0026*cos(18*a-z*4)+.0039*sin(7*a-3*z)
+        bajo=max(0.,1.-z*3.7)
+        return suelto*f, bajo*(.007*sin(5*a-4*z)-.016*sin(a)+.004*sin(11*a))
+    g.perfil([(-.026,.186,.147),(-.020,.188,.148),(-.017,.188,.148),
+              (.016,.184,.146),(.042,.181,.141),(.054,.176,.137),
+              (.069,.178,.140),(.079,.178,.139),(.105,.172,.13),
+              (.119,.169,.126),(.131,.172,.129),(.184,.170,.125),
+              (.245,.172,.127,0,-.004),(.309,.183,.130,0,-.008),
+              (.365,.195,.134,0,-.013),(.403,.201,.128,0,-.011),
+              (.439,.218,.116,0,-.004),(.467,.221,.102),
+              (.49,.202,.091),(.516,.142,.078),(.544,.089,.070)],rayas,72,tela)
+    # El cuello se solapa con la nuca incluso al mirar hacia arriba.
+    g.perfil([(.46,.097,.084),(.525,.077,.073),(.565,.065,.065,0,-.005),
+              (.618,.061,.066,0,-.009),(.678,.066,.071,0,-.012)],'piel')
+    # Bufanda de punto, con caída continua por delante y flecos irregulares.
+    def vuelta(a,z):
+        return .003*cos(a*11+z*8),.009*sin(2*a+.2)+.005*cos(3*a+1)+.009*sin(a)
+    g.perfil([(.492,.128,.103),(.515,.130,.108),(.532,.122,.105),
+              (.538,.123,.105),(.548,.123,.108),(.560,.117,.103),
+              (.571,.119,.103),(.587,.106,.094),(.592,.103,.089)],
+             lambda k,i,n: ('marino','azul','blanco','blanco','azul','vivo','azul','marino')[k-1],40,vuelta)
     for lado in (-1,1):
-        atras = lado==1
-        for j in range(10 if atras else 7):
-            x=lado*(.076+.007*sin(j*.55))
-            y=lado*(.089 if j==0 else .122 if j==1 else .137)
-            g.cinta(x,y,.507-.029*j,.044,.014,.031,
-                    ('azul','azul','blanco','blanco')[j%4],16)
-        for k in range(7):
-            g.cinta(x+.010*(k-3),y,.507-.029*j-.026,.003,.004,.028+.004*(k%2),'blanco',8)
-    # Insignia de tejido tricolor en el pecho.
-    for y,r,mat in ((-.142,.035,'oro'),(-.148,.030,'azul'),(-.153,.022,'blanco')):
-        g.ovalo(.098,y,.399,r,.006,r,mat)
+        extremo=.185 if lado==1 else .256
+        filas=[]
+        for j in range(15):
+            u=j/14.
+            z=extremo+(.557-extremo)*u
+            x=lado*(.062+.018*(1.-u)+.006*sin(6*u+lado))
+            y=-.138-.009*sin(4*u)+.043*max(0.,(u-.73)/.27)
+            filas.append((z,.041,.011,x,y))
+        g.perfil(filas,lambda k,i,n: ('blanco','blanco','azul','azul','marino','azul')[k%6],20)
+        _,_,_,x,y=filas[0]
+        for j in range(11):
+            a=x+(j-5)*.0069
+            g.hilo([(a,y,extremo+.003),(a+.002*sin(j),y-.003,extremo-.013),
+                    (a+.004*sin(j*3),y-.006,extremo-.028-.005*sin(j))],.0027,'blanco')
+    # Dos ribetes enlazan el cuello y la manga. Se prolongan por el hombro.
+    for s in (-1,1):
+        for y,tono in ((.019,'blanco'),(.009,'vivo')):
+            g.hilo([(s*.103,y,.537),(s*.144,y,.516),(s*.199,y,.491),
+                    (s*.220,y,.47)],.0043,tono)
     return g
 
 
 def cabeza():
     g=Forma()
-    g.perfil([(-.099,.043,.049,0,-.029),(-.085,.064,.072,0,-.023),
-              (-.043,.078,.091,0,-.012),(.012,.084,.104),(.065,.086,.097),
-              (.104,.066,.081),(.126,.032,.048)],'piel')
-    g.ovalo(0,.04,.029,.09,.08,.105,'pelo')
-    for i in range(11):
-        a=i*pi/10
-        g.ovalo(.077*cos(a),.085*sin(a)+.009,-.017+.008*cos(3*a),.016,.025,.044,'pelo',12)
+    # Mandíbula, pómulos, frente y cráneo. Orejas y rasgos en relieve.
+    g.perfil([(-.115,.028,.037,0,-.055),(-.106,.047,.054,0,-.045),
+              (-.092,.060,.069,0,-.032),(-.078,.067,.078,0,-.022),
+              (-.043,.073,.091,0,-.010),(-.023,.079,.094,0,-.006),
+              (-.005,.078,.093,0,-.003),(.018,.078,.097),(.04,.081,.098),
+              (.076,.079,.089),(.108,.062,.070),(.125,.028,.038)],'piel',32)
+    g.perfil([(-.085,.046,.031,0,.039),(-.066,.068,.045,0,.044),
+              (-.039,.078,.060,0,.041),(.003,.083,.078,0,.030),
+              (.04,.087,.084,0,.023),(.077,.082,.077,0,.015),(.12,.048,.046)],'pelo')
+    for i in range(20):
+        a=pi*i/19
+        x=.077*cos(a)
+        y=.076*sin(a)+.021
+        z=-.040+.008*cos(5*a)+.004*sin(12*a)
+        g.hilo([(x*.94,y-.006,.044),(x*1.01,y+.002,.011),(x,y,z+.012),
+                (x*.9-.004,y-.014,z-.015)],.009+(.003 if i%2 else 0),'pelo' if i%3 else 'mechon',7)
     for s in (-1,1):
-        g.ovalo(.085*s,.001,-.012,.015,.018,.029,'piel')
-        g.ovalo(.093*s,-.007,-.012,.006,.012,.017,'mejilla')
-        g.ovalo(s*.034,-.096,.01,.013,.006,.007,'sombra')
-        g.ovalo(s*.034,-.094,.029,.022,.005,.004,'pelo')
-    g.ovalo(0,-.105,-.012,.014,.016,.02,'piel')
-    g.ovalo(0,-.099,-.049,.022,.004,.003,'mejilla')
-    g.perfil([(.044,.099,.117,0,.005),(.06,.102,.119,0,.005),
-              (.092,.095,.113,0,.007),(.122,.076,.090,0,.01),
-              (.142,.048,.059,0,.014),(.15,.012,.016,0,.014)],'azul')
-    g.cinta(0,.005,.049,.101,.12,.012,'marino')
-    g.cinta(0,.005,.059,.102,.120,.005,'blanco')
-    g.ovalo(0,-.118,.045,.095,.081,.009,'marino')
-    g.ovalo(0,-.120,.049,.094,.079,.009,'azul')
-    g.ovalo(0,.015,.15,.013,.013,.007,'blanco')
-    g.ovalo(0,.117,.074,.036,.008,.011,'marino')
-    g.ovalo(0,.123,.073,.026,.003,.004,'blanco')
+        g.ovalo(s*.077,.001,-.024,.015,.021,.031,'piel')
+        g.ovalo(s*.088,-.005,-.023,.006,.013,.020,'mejilla')
+        g.ovalo(s*.076,-.020,.005,.008,.011,.034,'pelo')
+        g.ovalo(s*.031,-.088,-.003,.014,.004,.005,'lona')
+        g.ovalo(s*.030,-.092,-.003,.005,.0025,.005,'sombra')
+        g.hilo([(s*.017,-.096,.011),(s*.032,-.091,.015),(s*.048,-.082,.012)],
+               .0036,'pelo')
+    g.perfil([(-.043,.013,.009,0,-.098),(-.037,.017,.016,0,-.104),
+              (-.03,.011,.016,0,-.108),(.004,.007,.009,0,-.093)],'piel',14)
+    g.hilo([(-.022,-.096,-.062),(0,-.102,-.064),(.022,-.096,-.062)],.0025,'labio')
+    # Gorra de seis paneles, visera curvada, costuras y correa de ajuste.
+    casco=[(.031,.094,.113,0,.002),(.036,.095,.114,0,.002),
+           (.047,.094,.113,0,.002),(.076,.092,.107,0,.003),
+           (.101,.083,.095,0,.005),(.125,.062,.071,0,.005),
+           (.136,.043,.049,0,.006),(.142,.014,.018,0,.007)]
+    g.perfil(casco,lambda k,i,n: 'marino' if k<3 else 'azul',36)
+    for i in range(6):
+        a=2*pi*i/6
+        g.hilo([(x+rx*cos(a),y+ry*sin(a),z) for z,rx,ry,x,y in casco[2:]],.0015,'vivo')
+    g.ovalo(0,.005,.144,.009,.009,.005,'azul')
+    g.ovalo(0,.110,.052,.043,.006,.018,'pelo')
+    g.ovalo(0,.115,.041,.042,.005,.007,'marino')
+    g.ovalo(.023,.12,.041,.007,.0018,.006,'ojal')
+    for j in range(5):
+        g.ovalo(-.030+.008*j,.12,.041,.0018,.001,.0018,'ojal',8)
+    def visera(a,z):
+        return 0.,-.019*cos(a)**2+.007*sin(a)
+    g.perfil([(.035,.091,.073,0,-.119),(.039,.094,.077,0,-.119),
+              (.041,.092,.076,0,-.119)],lambda k,i,n: 'marino' if k==1 else 'vivo',40,visera)
     return g
 
 
-def extremidad(parte, s):
+def extremidad(parte,s):
     g=Forma()
+    def vaquero(a,z):
+        return .0028*sin(7*a+z*6)+.0016*sin(11*a-z*10),.005*sin(3*a+z*11)+.003*cos(a+z*6)
     if parte=='muslo':
-        g.perfil([(-.45,.068,.075),(-.41,.074,.082),(-.27,.083,.091),(-.115,.092,.109),
-                  (-.042,.092,.112),(.03,.079,.091)],'vaquero')
-        g.cinta(.085*s,0,-.158,.004,.006,.19,'costura',8)
+        g.perfil([(-.511,.039,.042),(-.498,.058,.059),(-.474,.069,.071),
+                  (-.449,.070,.076),(-.411,.072,.079),(-.377,.071,.077),
+                  (-.343,.075,.083),(-.308,.079,.087),(-.245,.081,.096),
+                  (-.131,.086,.110),(-.059,.083,.104),(.012,.073,.085),
+                  (.051,.065,.077),(.076,.046,.047)],'vaquero',28,vaquero)
+        g.hilo([(s*x,.004,z) for x,z in ((.086,-.046),(.086,-.13),(.081,-.245),
+            (.079,-.308),(.075,-.343),(.071,-.377),(.072,-.411))],.0023,'costura')
     elif parte=='pierna':
-        g.perfil([(-.437,.066,.073),(-.403,.069,.075),(-.364,.068,.073),(-.34,.073,.079),
-                  (-.264,.067,.076),(-.128,.080,.088,0,.008),(-.04,.073,.08),(.033,.069,.076)],'tejido')
-        g.cinta(0,0,-.415,.073,.081,.035,'costura')
+        g.perfil([(-.434,.068,.077),(-.419,.069,.081),(-.409,.072,.082),
+                  (-.391,.075,.083),(-.377,.069,.079),(-.361,.070,.081),
+                  (-.35,.074,.082),(-.332,.073,.078),(-.315,.069,.076),
+                  (-.279,.068,.073),(-.231,.068,.08,0,.006),(-.185,.072,.084,0,.008),
+                  (-.143,.073,.087,0,.011),(-.093,.070,.081,0,.009),(-.074,.072,.08),
+                  (-.052,.069,.075),(-.023,.071,.077),(.006,.068,.075),
+                  (.036,.061,.063),(.062,.043,.043)],lambda k,i,n: 'tejido' if k==1 else 'vaquero',28,vaquero)
+        g.hilo([(s*x,.006,z) for x,z in ((.068,-.042),(.073,-.143),(.072,-.185),
+                 (.068,-.231),(.068,-.279),(.070,-.315),(.073,-.35),(.069,-.376),
+                 (.074,-.393),(.070,-.42))],.0022,'costura')
     elif parte=='pie':
-        g.cinta(0,0,.044,.044,.055,.144,'marino')
-        g.cinta(0,-.045,-.066,.064,.145,.028,'goma')
-        g.cinta(0,-.045,-.050,.066,.147,.026,'suela')
-        g.perfil([(-.042,.064,.143,0,-.045),(-.02,.063,.141,0,-.043),
-                  (.004,.06,.118,0,-.03),(.042,.056,.079,0,.006),(.068,.046,.062)],'blanco')
-        g.ovalo(0,.066,-.01,.053,.031,.036,'azul')
-        for i in range(3):
-            g.ovalo(0,-.122+.018*i,.007+i*.008,.041,.005,.005,'marino',12)
+        # Zapatilla de piel, sobre el suelo con el tobillo a 8 cm.
+        g.perfil([(-.028,.042,.055),(.043,.039,.043),(.074,.036,.041)],'lona')
+        g.perfil([(-.08,.056,.131,0,-.042),(-.076,.060,.137,0,-.044),
+            (-.067,.061,.138,0,-.044),(-.064,.061,.138,0,-.044),
+            (-.049,.062,.137,0,-.044),(-.046,.059,.134,0,-.044)],
+            lambda k,i,n: ('goma','goma','azul','suela','blanco')[k-1],32)
+        g.perfil([(-.05,.059,.133,0,-.044),(-.029,.058,.133,0,-.044),
+                  (-.018,.056,.125,0,-.041),(.001,.054,.100,0,-.022),
+                  (.024,.053,.079,0,-.004),(.052,.051,.064,0,.006),
+                  (.063,.05,.061,0,.007)],'blanco')
+        g.ovalo(0,.061,.003,.046,.025,.038,'azul')
+        g.ovalo(0,.079,.006,.028,.008,.013,'blanco')
+        for side in (-1,1):
+            g.hilo([(side*.052,-.093,-.015),(side*.058,-.045,-.023),
+                    (side*.053,.022,.01),(side*.042,.055,.015)],.004,'azul')
+        for i in range(5):
+            g.hilo([(-.024,-.124+.015*i,.001+.007*i),(.024,-.12+.015*i,.002+.007*i)],.0028,'lona')
     elif parte=='brazo':
-        g.perfil([(-.338,.041,.044),(-.267,.047,.051),(-.15,.056,.061),(-.105,.058,.058)],'piel')
-        g.perfil([(-.212,.069,.076),(-.17,.071,.079),(-.048,.075,.088),(.012,.063,.072),
-                  (.042,.04,.047),(.05,.022,.029)],'azul')
-        g.cinta(0,0,-.201,.070,.077,.014,'blanco')
-        g.cinta(0,0,-.214,.069,.076,.009,'marino')
+        g.perfil([(-.347,.028,.029),(-.329,.040,.043),(-.308,.043,.045),
+              (-.281,.044,.046),(-.237,.046,.051),(-.205,.05,.056),
+              (-.141,.055,.061),(-.104,.051,.057)],'piel')
+        # La manga monta sobre el pecho y se estrecha suavemente hacia el puño.
+        def frunce(a,z):
+            return .003*sin(7*a+6*z),.004*sin(3*a+7*z)+.004*cos(a*5-z*3)
+        g.perfil([(-.225,.066,.077),(-.217,.067,.078),(-.205,.068,.079),
+            (-.201,.068,.080),(-.18,.069,.082),(-.156,.069,.081),
+            (-.102,.074,.09,-s*.003,0),(-.059,.078,.094,-s*.008,0),
+            (-.018,.081,.097,-s*.018,0),(.010,.077,.094,-s*.031,0),
+            (.035,.067,.083,-s*.041,0),(.055,.056,.062,-s*.055,0),
+            (.066,.037,.046,-s*.068,0)],
+            lambda k,i,n: ('marino','blanco','vivo')[k-1] if k<4 else 'azul',28,frunce)
     elif parte=='antebrazo':
-        g.perfil([(-.262,.028,.033),(-.21,.032,.036),(-.07,.046,.05),(-.02,.047,.049),
-                  (.027,.041,.045)],'piel')
-        g.ovalo(0,-.003,-.309,.028,.044,.065,'piel')
-        g.ovalo(-s*.012,-.037,-.295,.018,.019,.039,'piel')
+        g.perfil([(-.263,.026,.031),(-.239,.025,.031),(-.212,.026,.032),
+              (-.172,.028,.036),(-.12,.035,.042),(-.080,.041,.048),
+              (-.052,.043,.05),(-.019,.040,.046),(.013,.038,.041),(.03,.026,.032)],'piel')
+        # Palma algo flexionada con pulgar y dedos de distinta longitud.
+        g.perfil([(-.325,.017,.030,-s*.005,0),(-.309,.024,.039,-s*.003,0),
+                  (-.281,.024,.039),(-.252,.022,.03),(-.236,.021,.027)],'piel',16)
+        for j,largo in enumerate((.063,.072,.066,.050)):
+            y=-.028+j*.018
+            g.hilo([(0,y,-.304),(-s*.006,y,-.329),(-s*.020,y,-.31-.80*largo),
+                    (-s*.033,y,-.31-largo)],.0084 if j!=3 else .0075,'piel',8)
+        g.hilo([(-s*.005,-.019,-.271),(-s*.009,-.038,-.294),
+                (-s*.020,-.047,-.316),(-s*.030,-.046,-.326)],.011,'piel',9)
         if s==1:
-            g.cinta(0,0,-.234,.034,.038,.025,'marino')
-            g.ovalo(s*.034,0,-.234,.007,.017,.017,'suela')
+            g.perfil([(-.233,.03,.036),(-.21,.030,.036)],'marino')
+            g.ovalo(s*.03,0,-.222,.006,.018,.018,'ojal')
+            g.ovalo(s*.036,0,-.222,.002,.015,.015,'sombra')
     return g
 
 
@@ -198,38 +304,64 @@ class Aficionado:
             self.visible=visible
         if not visible:
             return
-        fase, mezcla = r.paso, r.ritmo
-        # Apoyo alterno y flexión de rodilla según la cota de cada pie.
-        altura=r.z+.922-.027*mezcla*(.5+.5*cos(2*fase))
-        origen=trasladar(r.pos.x,r.pos.y,altura) @ rotar(r.cuerpo,'Z')
-        tronco=origen @ rotar(.048*mezcla*sin(fase),'Z') @ rotar(.05*mezcla)
+        sentado=getattr(r,'sentado',False)
+        fase,mezcla=r.paso,min(1.3,r.ritmo)
+        if sentado:
+            mezcla=0.
+            altura=r.z+getattr(r,'altura_asiento',.44)+.105
+            inclinacion=.182
+        else:
+            # La pelvis desciende en el doble apoyo y se desplaza al pie de carga.
+            altura=r.z+.936-.030*mezcla*sin(fase)**2
+            inclinacion=.025+.052*mezcla+.14*max(0.,mezcla-1.)
+        origen=(trasladar(r.pos.x,r.pos.y,altura) @ rotar(r.cuerpo,'Z') @
+                trasladar(-.014*mezcla*cos(fase),0,0))
+        tronco=origen @ rotar(.069*mezcla*sin(fase),'Z') @ rotar(inclinacion)
         self.torso.matrix_world=tronco
         cuello=r.giro-r.cuerpo
-        self.cabeza.matrix_world=(tronco @ trasladar(0,-.009,.713) @
-            rotar(max(-.66,min(.66,atan2(sin(cuello),cos(cuello)))),'Z') @ rotar(-r.inclinacion*.33))
+        self.cabeza.matrix_world=(tronco @ trasladar(0,-.014,.693) @
+            rotar(max(-.83,min(.83,atan2(sin(cuello),cos(cuello)))),'Z') @
+            rotar(-inclinacion*.81-r.inclinacion*.43))
         for s,(muslo,pierna,pie,brazo,mano) in self.miembros.items():
-            zancada=sin(fase)*s*mezcla
+            avance=sin(fase)*s*mezcla
             vuelo=max(0.,cos(fase)*s)*mezcla
-            y=-.285*zancada
-            cadera=origen @ trasladar(.084*s,0,0)
-            punto=cadera @ Vector((0,y,0))
-            punto.z=r.pos.z
-            cota=r.terreno.apoyo(punto,.335,.40)
-            if cota is None: cota=r.pos.z
-            h=max(.42,altura-cota-.08-.115*vuelo)
-            # Resolver el triángulo cadera–rodilla–tobillo en el plano de la marcha.
+            cadera=origen @ trasladar(.083*s,0,0)
+            if sentado:
+                y=-.237-.004*s
+                h=altura-r.z-.08
+                balanceo=0.
+            else:
+                # Dos apoyos por ciclo, con velocidad casi constante respecto al suelo.
+                y=-.303*avance*(1.+.18*sin(fase)**2)
+                punto=cadera @ Vector((0,y,0))
+                punto.z=r.pos.z
+                cota=r.terreno.apoyo(punto,.335,.40)
+                if cota is None:
+                    cota=r.pos.z
+                h=max(.34,altura-cota-.08-.108*vuelo)
+                balanceo=-.27*vuelo*avance
+            # Rodilla anterior: los ejes de ambos segmentos se tocan en toda la zancada.
             d=sqrt(h*h+y*y)
-            largo=min(.895,d)
-            flex=atan2(sqrt(max(0.,.448**2-(largo*.5)**2)),largo*.5)
+            # Con los dos pies quietos se relajan las piernas casi extendidas.
+            largo=.896 if sentado else .86+.036*min(1.,mezcla)
+            escala=max(largo,d)/.896
+            flex=acos(min(1.,d/largo))
             ang=atan2(y,h)
-            escala=Matrix.Diagonal((1.,1.,d/largo,1.))
-            muslo.matrix_world=cadera @ rotar(ang-flex) @ escala
-            rodilla=cadera @ rotar(ang-flex) @ trasladar(0,0,-.448*d/largo)
-            pierna.matrix_world=rodilla @ rotar(ang+flex) @ escala
-            pie.matrix_world=cadera @ trasladar(0,y,-h) @ rotar(-.16*vuelo)
-            hombro=tronco @ trasladar(.213*s,0,.45) @ rotar(-.105*s,'Y')
-            brazo.matrix_world=hombro @ rotar(.095+.39*zancada)
-            mano.matrix_world=brazo.matrix_world @ trasladar(0,0,-.322) @ rotar(-.23-.25*mezcla)
+            estirar=Matrix.Diagonal((1.,1.,escala,1.))
+            muslo.matrix_world=cadera @ rotar(ang-flex) @ estirar
+            rodilla=cadera @ rotar(ang-flex) @ trasladar(0,0,-.448*escala)
+            pierna.matrix_world=rodilla @ rotar(2*flex) @ estirar
+            pie.matrix_world=cadera @ trasladar(0,y,-h) @ rotar(.072*s,'Z') @ rotar(balanceo)
+            hombro=tronco @ trasladar(.195*s,-.008,.439)
+            if sentado:
+                # Codos próximos a las caderas y manos descansando sobre los muslos.
+                brazo.matrix_world=hombro @ rotar(-inclinacion-.064) @ rotar(-.047*s,'Y')
+                codo=brazo.matrix_world.translation + brazo.matrix_world.to_3x3() @ Vector((0,0,-.309))
+                mano.matrix_world=Matrix.Translation(codo) @ rotar(r.cuerpo-.36*s,'Z') @ rotar(-1.524+(getattr(r,'altura_asiento',.44)-.36)*2.35)
+            else:
+                brazo.matrix_world=hombro @ rotar(-.097*s,'Y') @ rotar(.094+.405*avance)
+                mano.matrix_world=(brazo.matrix_world @ trasladar(0,0,-.309) @
+                    rotar(-.18-.26*mezcla-.67*max(0.,mezcla-1.)) @ rotar(.039*s,'Y'))
 
     def cerrar(self):
         for ob in self.objetos:

@@ -28,10 +28,39 @@ def comprobar(ctx, Sesion, Operador, mov):
         assert (dir-ui.rv.view_rotation @ Vector((0,0,-1))).length<1.e-4
         assert all(ob.hide_viewport!=visible for ob in ui.actor.objetos)
         if visible:
-            pivote=Vector((r.pos.x,r.pos.y,r.z+1.23))
+            altura=r.altura_asiento+.61 if r.sentado else 1.23
+            pivote=Vector((r.pos.x,r.pos.y,r.z+altura))
             assert r.terreno.impacto(pivote,-dir,(pivote-ojo).length-.001) is None
-        assert r.terreno.libre(r.pos)
+        if not r.sentado:
+            assert r.terreno.libre(r.pos)
     try:
+        for k in ('TWO','THREE'):
+            pulsar(k)
+            entrada=r.pos.copy()
+            pulsar('E')
+            assert r.sentado and .33<r.altura_asiento<.41, (k,r.pos)
+            butaca=r.pos.copy()
+            verificar()
+            assert ui.visible, 'Vista trasera obstruida'
+            pulsar('W')
+            r.actualizar(.08)
+            pulsar('W','RELEASE')
+            assert r.pos==butaca and not r.ritmo
+            pulsar('C')
+            verificar()
+            ojo,dir,visible=r.pose()
+            assert not visible and abs(ojo.z-r.z-r.altura_asiento-.778)<.0001
+            assert dir.y<-.9
+            print('BUTACA OK',k,'altura',round(r.altura_asiento,3),'posición',r.pos)
+            pulsar('C')
+            pulsar('E')
+            assert not r.sentado and r.pos==entrada
+            verificar()
+            pulsar('E')
+            pulsar('FOUR')
+            assert not r.sentado and r.retorno is None
+            pulsar('E')
+            assert not r.sentado and r.aviso_butaca
         for k in mov.LUGARES:
             assert r.saltar(k),k
             verificar()

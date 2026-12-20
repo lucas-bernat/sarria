@@ -132,7 +132,7 @@ class Sesion:
         etiqueta='Silenciar' if self.sonido.activo else 'Sonido'
         lineas=['WASD  Caminar     Mayús  Correr     Arrastrar  Mirar     C  Cámara',
                 '1–9  Zonas     B  '+etiqueta+'     P  Foto     V  Ver foto     H  Ayuda     Esc  Salir']
-        if ancho>=850:
+        if ancho>=995:
             lineas=[lineas[0]+'     '+lineas[1]]
         if ancho<480:
             lineas=['WASD  Caminar    Arrastrar  Mirar    C  Cámara','1–9  Zonas    H  Ayuda    Esc  Salir']
@@ -143,6 +143,14 @@ class Sesion:
                     'Flechas  Girar y caminar     I / K  Mirar',
                     'R  Centrar     M  Materiales     B  '+etiqueta,
                     'Rueda  Distancia     H  Ocultar']+lineas
+        if self.p.sentado:
+            lineas=['E  Levantarse     C  Cámara     Arrastrar  Mirar',
+                    'B  '+etiqueta+'     P  Foto     V  Ver foto     Esc  Salir']
+        elif self.p.aviso_butaca:
+            lineas=['Acércate a una butaca o pulsa 3 y después E']+lineas
+        elif self.p.ubicacion() in ('Pasarela de Preferència','Grada de Preferència',
+                                    'Anfiteatro de Preferència','Tribuna cubierta'):
+            lineas[0]='E  Sentarse     '+lineas[0]
         if self.imagen is not None:
             lineas=['V  Volver al paseo     ·     '+self.fotos.ultima.name]
         elif self.fotos.estado:
@@ -189,6 +197,7 @@ class Sesion:
         if self.imagen is not None:
             bpy.data.images.remove(self.imagen)
             self.imagen=None
+            self.sonido.pausar(False)
         self.fotos.estado=''
         self.area.tag_redraw()
 
@@ -198,6 +207,7 @@ class Sesion:
         elif self.fotos.ultima and self.fotos.ultima.is_file():
             self.p.evento('WINDOW_DEACTIVATE')
             self.imagen=bpy.data.images.load(str(self.fotos.ultima),check_existing=False)
+            self.sonido.pausar(True)
         elif self.fotos.proceso is None:
             self.fotos.estado='Pulsa P para hacer tu primera foto'
         self.area.tag_redraw()
