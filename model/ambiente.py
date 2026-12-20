@@ -2,7 +2,10 @@
 
 La documentación sitúa los fosos, pero no identifica estos enseres concretos
 ni su posición el 21 de junio de 1997. Balón cosido, bidones, bolsa y bufanda
-son recreaciones ambientales, sin logotipos ni archivos de textura externos.
+son recreaciones ambientales. Se ha dibujado la gráfica a partir de fotos del
+NK 850 Geo de La Liga 96–97 (https://football-balls.com/ball-details/nike-nk-850-geo-official-match-ball-of-la-liga-1996-1997)
+y de la heráldica del club (https://campaigns.rcdespanyol.com/ca/escuts).
+El conjunto se guarda dentro del .blend y no enlaza archivos externos.
 Todo el grupo se puede ocultar o quitar sin modificar la arquitectura.
 """
 from itertools import combinations
@@ -13,7 +16,7 @@ from random import Random
 import bpy
 from mathutils import Vector, Euler
 
-from model.cesped import _Geometry, _material
+from model.cesped import _Geometry, _material, _pigment, _uvs
 
 
 def _fabric(name, color, freq, relief, sheen=0., rough=.66):
@@ -48,14 +51,47 @@ def _fabric(name, color, freq, relief, sheen=0., rough=.66):
     bump = node('Bump', -321, -72)
     bump.inputs['Strength'].default_value = .445
     bump.inputs['Distance'].default_value = relief
-    link(grain.outputs['Fac'],bump.inputs['Height'])
+    relief_src = grain.outputs['Fac']
+    if sheen:
+        # Interlocking threads. Object-space bias leaves a weave on both the
+        # vertical faces and the top of the duffel when there is no UV unwrap.
+        coords = node('VectorRotate',-1240,-530)
+        coords.rotation_type = 'EULER_XYZ'
+        coords.inputs['Rotation'].default_value = (.62,.21,.12)
+        link(position,coords.inputs['Vector'])
+        rows = node('TexWave',-990,-539)
+        columns = node('TexWave',-764,-524)
+        for wave,axis,factor in ((rows,'X',1.),(columns,'Z',.84)):
+            wave.bands_direction = axis
+            wave.inputs['Scale'].default_value = freq*factor*.125
+            wave.inputs['Distortion'].default_value = .57
+            wave.inputs['Detail Scale'].default_value = 4.
+            link(coords.outputs[0],wave.inputs[0])
+        weave = node('Math',-508,-540)
+        weave.operation='MULTIPLY'
+        link(rows.outputs[0],weave.inputs[0])
+        link(columns.outputs[0],weave.inputs[1])
+        thread = node('MixRGB',-509,-234)
+        thread.inputs[0].default_value=.70
+        link(relief_src,thread.inputs[1])
+        link(weave.outputs[0],thread.inputs[2])
+        relief_src = thread.outputs[0]
+        dyed = node('MixRGB',-210,200)
+        dyed.blend_type='MULTIPLY'
+        dyed.inputs[0].default_value=.34
+        link(dye.outputs[0],dyed.inputs[1])
+        link(relief_src,dyed.inputs[2])
+        link(dyed.outputs[0],shader.inputs['Base Color'])
+        bump.inputs['Strength'].default_value=.68
+    link(relief_src,bump.inputs['Height'])
     link(bump.outputs['Normal'],shader.inputs['Normal'])
     return mat
 
 
 def _materials():
-    return dict(
-        ivory=_fabric("Cuero marfil", (221,214,195), 630, .00062, rough=.44),
+    mats = dict(
+        ivory=_pigment(_fabric("Cuero marfil · NK 850 Geo", (245,242,234), 630, .00065, rough=.37)),
+        badge=_pigment(_fabric("Escudo bordado",(254,250,248),425,.001,.19)),
         black=_fabric("Cuero negro", (30,30,32), 630, .00065, rough=.43),
         seam=_material("Costura de cuero", (44,39,34),.81),
         canvas=_fabric("Lona añil", (22,50,100), 610, .00079, .24),
@@ -66,11 +102,47 @@ def _materials():
         cream=_fabric("Lana blanca", (235,232,219), 395, .00168, .46,.84),
         rib=_fabric("Lana azul oscura", (18,47,91), 400, .00149,.36,.83),
         metal=_material("Tirador de aluminio", (153,157,157), .35,.76),
-        bottle=_material("Polietileno marfil", (228,225,204), .42),
+        bottle=_material("Polietileno translúcido", (200,212,206), .28),
         lid=_material("Tapón de plástico azul", (26,80,157), .37),
         amber=_material("Tapón de plástico miel", (227,153,52), .39),
         valve=_material("Válvula de goma", (68,69,65), .82),
     )
+
+    # Milky soft plastic in contact with water. The lower part is slightly darker.
+    mat = mats['bottle']
+    nt = mat.node_tree
+    bsdf = nt.nodes['Principled BSDF']
+    bsdf.inputs['Transmission Weight'].default_value=.23
+    bsdf.inputs['Subsurface Weight'].default_value=.29
+    bsdf.inputs['Subsurface Scale'].default_value=.009
+    bsdf.inputs['IOR'].default_value=1.48
+    bsdf.inputs['Coat Weight'].default_value=.32
+    bsdf.inputs['Coat Roughness'].default_value=.18
+    tc=nt.nodes.new('ShaderNodeTexCoord')
+    tc.location=(-900,372)
+    sep=nt.nodes.new('ShaderNodeSeparateXYZ')
+    sep.location=(-680,371)
+    nt.links.new(tc.outputs['Generated'],sep.inputs[0])
+    level=nt.nodes.new('ShaderNodeValToRGB')
+    level.name='Nivel de agua'
+    level.location=(-474,372)
+    level.color_ramp.elements[0].position=.42
+    level.color_ramp.elements[0].color=(.34,.49,.55,1)
+    level.color_ramp.elements[1].position=.44
+    level.color_ramp.elements[1].color=(.69,.70,.62,1)
+    nt.links.new(sep.outputs['Z'],level.inputs[0])
+    nt.links.new(level.outputs[0],bsdf.inputs['Base Color'])
+    mats['half'] = mat.copy()
+    mats['half'].name = mat.name + ' · medio lleno'
+    stops = mats['half'].node_tree.nodes['Nivel de agua'].color_ramp.elements
+    stops[0].position=.292
+    stops[1].position=.308
+    drop = _material('Atrezzo · condensación',(190,210,220),.089)
+    drop_shader = drop.node_tree.nodes['Principled BSDF']
+    drop_shader.inputs['IOR'].default_value=1.333
+    drop_shader.inputs['Transmission Weight'].default_value=.78
+    mats['drop']=drop
+    return mats
 
 
 def _curve(g, points, radius, mat, count=7, loop=False):
@@ -117,7 +189,7 @@ def _football(col,m):
     adj = [[j for j,v in enumerate(verts) if .01 < (v-u).length < 1.1] for u in verts]
     corner = {(i,j):(2*verts[i]+verts[j]).normalized()
               for i in range(12) for j in adj[i]}
-    faces = [([corner[i,j] for j in adj[i]],m['black']) for i in range(12)]
+    faces = [([corner[i,j] for j in adj[i]],m['ivory']) for i in range(12)]
     for i,j,k in combinations(range(12),3):
         if j in adj[i] and k in adj[i] and k in adj[j]:
             faces.append(([corner[u,v] for u,v in ((i,j),(j,i),(j,k),(k,j),(k,i),(i,k))],
@@ -147,6 +219,15 @@ def _football(col,m):
             g.rod(centre+n*.1097,centre+n*.11025,.0031,m['valve'],16)
             g.rod(centre+n*.1102,centre+n*.11032,.0012,m['seam'],12)
     ob=g.finish()
+    # Registration follows the same curved, sewn panel surfaces on both sides.
+    n = Vector((-.65,.70,.30)).normalized()
+    u = Vector((0.,0.,1.)).cross(n).normalized()
+    v = n.cross(u)
+    def ink(point):
+        d=(Vector(point)-centre)/radius
+        return (5148+276*(1+d.dot(u)),1164+276*(1.-d.dot(v)))
+    _uvs(ob,[ink(pt) for pt in g.v],
+         lambda pos: 5424 if (pos-centre).dot(n)<0. else None)
     ob['diámetro_m'] = .22
     return ob
 
@@ -163,7 +244,24 @@ def _water(col,m):
                         (.0378,z+.0065),(.038,z+.009)]
         profile += [(.0377,.165),(.036,.169),(.032,.176),(.027,.179),
                     (.024,.183),(.024,.196)]
-        _lathe(g,x,y,profile,m['bottle'])
+        _lathe(g,x,y,profile,m['bottle' if not k else 'half'])
+        # The moulded measuring marks are unnumbered and sit off the central axis.
+        for j in range(10):
+            a=1.47+k*.38
+            b=a+(.36 if j%3==0 else .165)
+            z=.044+.0067*j
+            def tick(t):
+                return (x+.03805*cos(t),y+.03805*sin(t),z)
+            for i in range(4):
+                g.rod(tick(a+(b-a)*i/4),tick(a+(b-a)*(i+1)/4),.00063,m['lid'],5,False)
+        rng = Random(1730+k)
+        for _ in range(32):
+            a=rng.uniform(.82,3.33)
+            z=rng.uniform(.04,.113)
+            r=rng.uniform(.00048,.00155)
+            xx,yy=x+.03755*cos(a),y+.03755*sin(a)
+            _lathe(g,xx,yy,[(r*.56,z-r),(r,z-r*.18),(r*.82,z+r*.65),
+                            (r*.28,z+r*1.32)],m['drop'],7)
         _lathe(g,x,y,[(.026,.187),(.028,.189),(.028,.201),
                       (.026,.204),(.015,.205),(.010,.208),(.009,.212)],cap)
         _lathe(g,x,y,[(.007,.211),(.007,.221),(.009,.223),(.009,.226),(.007,.227)],
@@ -192,7 +290,8 @@ def _bag(col,m):
     def body(x,t,scale=1.,extra=0.):
         yy = .15*_signed_power(cos(t),.59)*scale
         zz = .143*_signed_power(sin(t),.60)*scale
-        soft = .0031*sin(x*46+.4+4*t)*sin(3*t+1.6) + .0022*cos(9*t+11*x)
+        soft = .0043*sin(x*46+.4+4*t)*sin(3*t+1.6) + .0029*cos(9*t+11*x)
+        soft += .0032*cos(21*t-x*34+.4*sin(x*36))*sin(8*x-1.4)**4
         skin = soft*(.77+.23*cos(14*x)) + extra
         return tr(x,yy+skin*cos(t),max(.001, .141+zz+skin*sin(t)+.004*sin(9*x)*max(0.,sin(t))))
     count = 64
@@ -253,6 +352,14 @@ def _bag(col,m):
                   .0018,m['tape'],6)
         _curve(g,[tr(.082,sign*.166,.148),tr(.084,sign*.177,.122),
                   tr(.096,sign*.177,.122),tr(.094,sign*.166,.148)],.0019,m['metal'],8,True)
+    patch=_Geometry('Escudo · bordado en el bolsillo',col)
+    patch.patch([tr(x,.1638,z) for x,z in ((.043,.059),(-.043,.059),(-.043,.145),(.043,.145))],m['badge'])
+    _uvs(patch.finish(),[(577,1727),(863,1727),(863,1441),(577,1441)])
+    for side in (-1,1):
+        for i in range(17):
+            start=-.042+i*.005
+            g.rod(tr(start,.1642,.102+.042*side),tr(start+.003,.1642,.102+.042*side),.00053,m['ocean'],4,False)
+            g.rod(tr(side*.042,.1642,.102+start),tr(side*.042,.1642,.105+start),.00053,m['ocean'],4,False)
     ob = g.finish()
     bevel=ob.modifiers.new("Bordes cosidos", 'BEVEL')
     bevel.width,bevel.segments,bevel.angle_limit=.003,2,math.radians(58.)

@@ -16,6 +16,8 @@ Las posiciones exactas de vallas, gráfica de los paneles, sección del foso,
 corte, zonas de desgaste y accesorios son interpretaciones de las imágenes.
 """
 import math
+from array import array
+from pathlib import Path
 from math import sin, cos, pi, hypot, atan2
 import random
 
@@ -109,32 +111,54 @@ def _grass():
         set_in(d, 0, m.outputs[0])
         return op('SUBTRACT', 1., d.outputs['Value'], x+581, y, label, True)
 
-    position = node('TexCoord', -1790, 340, "Metros locales").outputs['Object']
+    position = node('NewGeometry', -1790, 340, "Metros de campo").outputs['Position']
     fold = node('VectorMath', -1520, -255, "Ambas porterías")
     fold.operation = 'ABSOLUTE'
     set_in(fold, 0, position)
     folded = fold.outputs[0]
     sep = node('SeparateXYZ', -1410, 1375, "Eje de siega")
     set_in(sep, 0, position)
-    phase = op('MULTIPLY', sep.outputs['X'], pi / 5.25, -1210, 1375, "Pasadas de 5,25 m")
+    # A slight weave at the edges of each pass and traces of the return rollers.
+    drift = noise(.205,1.8,-1725,1800,"Desvío de la segadora")
+    drift = op('MULTIPLY',drift,.48,-1480,1745,"Correcciones a mano")
+    axis = op('ADD',sep.outputs['X'],drift,-1300,1550,"Guía de siega")
+    phase = op('MULTIPLY', axis, pi / 5.25, -1210, 1375, "Pasadas de 5,25 m")
     phase = op('SINE', phase, 0., -1020, 1375, "Dirección")
     phase = op('MULTIPLY', phase, 8., -830, 1375, "Borde suave")
     phase = op('TANH', phase, 0., -650, 1375, "Bandas")
-    stripes = op('MULTIPLY', phase, .031, -455, 1375, "Contraste de siega")
+    stripes = op('MULTIPLY', phase, .029, -455, 1375, "Contraste de siega")
+    rollers = op('MULTIPLY',axis,pi*2/1.75,-1170,1880,"Anchura de la cuchilla")
+    rollers = op('COSINE',rollers,0.,-960,1880,"Bordes de pasada")
+    rollers = op('POWER',rollers,16.,-745,1870,"Rodillos")
+    rollers = op('MULTIPLY',rollers,-.023,-505,1870,"Presión sobre las puntas")
+    stripes = op('ADD',stripes,rollers,-250,1600,"Pasadas y rodillos")
     broad = noise(.128, 3.1, -1210, 1020, "Riego y densidad")
     local = noise(1.46, 3.5, -1210, 640, "Manchas de césped")
-    blade = noise(41., 2.4, -1210, 260, "Fibra y tierra")
+    blade = noise(54., 2.4, -1210, 260, "Fibra y tierra")
+    fibres = node('VectorMath',-1690,742,"Dirección de la fibra")
+    fibres.operation = 'MULTIPLY'
+    set_in(fibres,0,position)
+    set_in(fibres,1,(1.38,.49,1.))
+    micro = node('TexNoise',-1380,20,"Hojas tumbadas")
+    set_in(micro,'Vector',fibres.outputs[0])
+    set_in(micro,'Scale',129.)
+    set_in(micro,'Detail',1.6)
+    micro = micro.outputs['Fac']
+    blade = mix(blade,micro,.47,-995,310,"Puntas de hoja")
     # Combine at different scales to maintain the surface at eye level and in aerial shots.
-    col = mix(broad, local, .51, -900, 1060, "Variación de color")
-    col = mix(col, blade, .43, -682, 1030, "Detalle fino")
+    col = mix(broad, local, .45, -900, 1060, "Variación de color")
+    col = mix(col, blade, .45, -682, 1030, "Detalle fino")
+    col = op("SUBTRACT",col,.50,-687,760,"Media")
+    col = op("MULTIPLY",col,1.09,-480,780,"Relieve tonal")
+    col = op("ADD",col,.497,-292,822,"Clorofila")
     col = op("ADD", col, stripes, -120, 1020, "Hierba peinada")
     ramp = node("ValToRGB", 147, 987, "Verde mediterráneo")
     set_in(ramp, 0, col)
     cr = ramp.color_ramp
-    cr.elements[0].position, cr.elements[0].color = .21, _srgb((32,69,29))
-    cr.elements[1].position, cr.elements[1].color = .79, _srgb((111,144,60))
+    cr.elements[0].position, cr.elements[0].color = .21, _srgb((27,62,30))
+    cr.elements[1].position, cr.elements[1].color = .79, _srgb((127,150,72))
     el = cr.elements.new(.51)
-    el.color = _srgb((66,112,41))
+    el.color = _srgb((68,113,48))
 
     mouth = oval(51.6, 0., 3.0, 7.1, -1230, -220, "Área de portero")
     mark = oval(41.5, 0., 1.13, 1.05, -1230, -535, "Punto de penalti")
@@ -153,11 +177,19 @@ def _grass():
     wr.color_ramp.elements[1].position = .82
     wr.color_ramp.interpolation = 'EASE'
     soil = mix(_srgb((89,67,42)), _srgb((179,149,99)), blade, 517, 297, "Tierra seca")
-    green = mix(ramp.outputs[0], soil, wr.outputs[0], 1095, 735, "Césped y calvas")
+    walk = oval(7.7,36.6,12.8,1.42,-1230,-1195,"Tránsito de los suplentes")
+    walk = op("MULTIPLY",walk,.36,-314,-1240,"Césped pisado")
+    margin = op("ADD",walk,wr.outputs[0],830,-300,"Desgaste lateral",True)
+    # Isolated divots. Low-density noise at 15–40 cm per patch.
+    scars = noise(3.36,1.8,-1690,-1370,"Tepes levantados")
+    scars = op("SUBTRACT",scars,.708,-1380,-1440,"Terrones")
+    scars = op("MULTIPLY",scars,5.5,-1050,-1490,"Tierra visible",True)
+    margin = op('MAXIMUM',margin,scars,1040,-370,"Rodadas y tepes")
+    green = mix(ramp.outputs[0], soil, margin, 1095, 735, "Césped y calvas")
     link(green, bsdf.inputs["Base Color"])
     bump = node("Bump", 1115, 180, "Briznas a ras de campo")
-    set_in(bump, 'Strength', .38)
-    set_in(bump, 'Distance', .012)
+    set_in(bump, 'Strength', .575)
+    set_in(bump, 'Distance', .009)
     set_in(bump, 'Height', blade)
     link(bump.outputs[0], bsdf.inputs['Normal'])
     return mat
@@ -231,12 +263,83 @@ class _Geometry:
         return ob
 
 
+def _crown(x,y):
+    """Interpretive 9 cm central crown, falling to zero at the paint on all sides."""
+    return .09*max(0.,1.-(x/HALF_X)**2)*max(0.,1.-(y/HALF_Y)**2)
+
+
+class _Lines(_Geometry):
+    """Split long chalk quads every 80 cm so they follow the camber."""
+    def rect(self,x0,x1,y0,y1,z,mat):
+        if abs(x1-x0)<abs(y1-y0):
+            n=math.ceil(abs(y1-y0)/.8)
+            for j in range(n):
+                super().rect(x0,x1,y0+(y1-y0)*j/n,y0+(y1-y0)*(j+1)/n,z,mat)
+        else:
+            n=math.ceil(abs(x1-x0)/.8)
+            for j in range(n):
+                super().rect(x0+(x1-x0)*j/n,x0+(x1-x0)*(j+1)/n,y0,y1,z,mat)
+
+    def finish(self):
+        self.v=[(x,y,z+_crown(x,y)) for x,y,z in self.v]
+        ob=super().finish()
+        uv=ob.data.uv_layers.new(name="Borde de cal",do_init=False)
+        coords=array('f')
+        for inds in self.f:
+            if len(inds)!=4:
+                coords.extend((.5,.5)*len(inds))
+                continue
+            a,b,c=[Vector(self.v[i]) for i in inds[:3]]
+            across = (0,1,1,0) if (a-b).length<(b-c).length else (0,0,1,1)
+            for t in across:
+                coords.extend((t,.5))
+        uv.data.foreach_set("uv",coords)
+        return ob
+
+
+def _feather(mat):
+    """Uneven whitewash coverage around the blade tips at each edge of a line."""
+    nt = mat.node_tree
+    def add(key,x,y):
+        n=nt.nodes.new('ShaderNode'+key)
+        n.location=(x,y)
+        return n
+    def op(key,a,b,x,y,clamp=False):
+        n=add('Math',x,y)
+        n.operation=key
+        n.use_clamp=clamp
+        for j,v in enumerate((a,b)):
+            if isinstance(v,(float,int)):
+                n.inputs[j].default_value=v
+            else:
+                nt.links.new(v,n.inputs[j])
+        return n.outputs[0]
+    coord=add('TexCoord',-1570,-810)
+    sep=add('SeparateXYZ',-1350,-750)
+    nt.links.new(coord.outputs['UV'],sep.inputs[0])
+    edge=op('SUBTRACT',sep.outputs[0],.5,-1160,-705)
+    edge=op('ABSOLUTE',edge,0.,-962,-705)
+    edge=op('SUBTRACT',.473,edge,-773,-705)
+    edge=op('MULTIPLY',edge,9.,-586,-711)
+    noise=add('TexNoise',-1230,-940)
+    noise.inputs['Scale'].default_value=108.
+    nt.links.new(coord.outputs['Object'],noise.inputs[0])
+    mask=op('ADD',noise.outputs['Fac'],edge,-390,-788,True)
+    nt.links.new(mask,nt.nodes['Principled BSDF'].inputs['Alpha'])
+
+
 def _field(col, m):
     """Contiguous grass and safety strips fitted to the real nonrectangular bowl."""
     g = _Geometry("01 · Césped y bandas de seguridad", col)
     base = m['grass']
-    # A single central quad, with genuine apertures in the strip at the three dugouts.
-    g.rect(-54.8, 54.8, -37.5, 37.5, 0, base)
+    # Continuous quadrilateral surface, flush with the perimeter and sunk pits.
+    xx = [-54.8]+[i*1.75 for i in range(-30,31)]+[54.8]
+    yy = [-37.5]+[i*1.75 for i in range(-20,21)]+[37.5]
+    g.v.extend((x,y,_crown(x,y)) for y in yy for x in xx)
+    for j in range(len(yy)-1):
+        for i in range(len(xx)-1):
+            a = j*len(xx)+i
+            g.face((a,a+1,a+len(xx)+1,a+len(xx)),base,True)
     # Extra span to the field-side lip of each recess, without any coplanar overlap.
     xsteps = sorted(set([i*54.8/32 for i in range(-32,33)] +
                         [c+s*w/2 for c,w in PITS for s in (-1,1)]))
@@ -258,10 +361,11 @@ def _field(col, m):
             g.patch(pts if s>0 else pts[::-1],base)
     pitch = g.finish()
     pitch['lineas_m'] = [105.,70.]
-    pitch['cota_campo_m'] = 0.0
+    pitch['cota_bandas_m'] = 0.0
+    pitch['bombeo_central_m'] = .09
 
     # Lines are on separate meshes; thin height offsets prevent z-fighting at joins.
-    l = _Geometry("02 · Líneas de cal · 105 × 70 m",col)
+    l = _Lines("02 · Líneas de cal · 105 × 70 m",col)
     lime = m['lime']
     def arc(x,y,r,a,b,num,z=Z_LIME):
         for i in range(num):
@@ -394,9 +498,148 @@ def _tufts(col,m):
                 lean = r(.004,.019)
                 dx,dy = cos(a),sin(a)
                 px,py = x+r(-.018,.018),y+r(-.018,.018)
-                g.patch([(px-dy*w,py+dx*w,-.001),(px+dy*w,py-dx*w,-.001),
-                         (px+dx*lean,py+dy*lean,stem)],rng.choice(palette))
+                z=_crown(px,py)-.001
+                g.patch([(px-dy*w,py+dx*w,z),(px+dy*w,py-dx*w,z),
+                         (px+dx*lean,py+dy*lean,z+stem)],rng.choice(palette))
     g.finish()
+
+    # Use precisely the same cut height on the foreground and at the corner flag.
+    # Linked patches keep the saved mesh small. Rotation and small z variations
+    # hide repetitions while their material follows the absolute field position.
+    shapes=[]
+    for k in range(2):
+        blade = _Geometry("01 · Ballico · hoja y macolla %d"%(k+1),col)
+        for _ in range(1510):
+            x,y = r(-.25,.25),r(-.25,.25)
+            heading = r(-pi,pi)
+            height=r(.013,.027)
+            for _ in range(5):
+                a = heading+r(-2.81,2.81)
+                w = r(.00085,.0023)
+                stem = height*r(.65,1.12)
+                lean = r(.003,.015)
+                dx,dy = cos(a),sin(a)
+                px,py = x+r(-.006,.006),y+r(-.006,.006)
+                mat = rng.choice((m['grass'],m['grass'],m['grass'],*palette[:3],m['grass']))
+                blade.patch([(px-dy*w,py+dx*w,-.0017),(px+dy*w,py-dx*w,-.0017),
+                             (px+dx*lean,py+dy*lean,stem)],mat)
+        shapes.append(blade.finish())
+
+    # Fine stems on the one patch close enough to see the grass at eye level.
+    def shoots(label,colors):
+        mat=_material(label,colors[1],.77)
+        nt=mat.node_tree
+        shader=nt.nodes['Principled BSDF']
+        shader.inputs['Specular IOR Level'].default_value=.23
+        tc=nt.nodes.new("ShaderNodeTexCoord")
+        tc.location=(-1050,330)
+        xyz=nt.nodes.new("ShaderNodeSeparateXYZ")
+        xyz.location=(-810,330)
+        nt.links.new(tc.outputs["Generated"],xyz.inputs[0])
+        ramp=nt.nodes.new("ShaderNodeValToRGB")
+        ramp.location=(-552,313)
+        cr=ramp.color_ramp
+        cr.elements[0].color=_srgb(colors[0])
+        cr.elements[1].color=_srgb(colors[2])
+        cr.elements.new(.48).color=_srgb(colors[1])
+        nt.links.new(xyz.outputs['Z'],ramp.inputs[0])
+        nt.links.new(ramp.outputs[0],shader.inputs['Base Color'])
+        return mat
+
+    green=shoots('Brizna · verde',[(28,56,21),(70,113,39),(135,153,64)])
+    pine=shoots('Brizna · umbría',[(25,45,21),(46,89,34),(95,139,54)])
+    yellow=shoots('Brizna · rastrojo',[(61,57,21),(121,136,41),(175,162,82)])
+    tuft=_Geometry("01 · Ballico junto al banquillo",col)
+    for _ in range(2270):
+        x,y=r(-.25,.25),r(-.25,.25)
+        heading=r(-pi,pi)
+        height=r(.014,.027)
+        hue=rng.choice((green,green,pine,pine,pine,green,yellow))
+        for _ in range(5):
+            a=heading+r(-2.56,2.56)
+            w=r(.00068,.00155)
+            stem=height*r(.65,1.19)
+            lean=r(.003,.018)
+            dx,dy=cos(a),sin(a)
+            px,py=x+r(-.007,.007),y+r(-.007,.007)
+            i=len(tuft.v)
+            mx,my=px+dx*lean*.24,py+dy*lean*.24
+            twist=a+r(-.67,.67)
+            sx,sy=sin(twist)*w*.77,cos(twist)*w*.77
+            tuft.v.extend([(px-dy*w,py+dx*w,-.0017),(px+dy*w,py-dx*w,-.0017),
+                           (mx+sx,my-sy,.57*stem),(mx-sx,my+sy,.57*stem),
+                           (px+dx*lean,py+dy*lean,stem)])
+            tuft.face((i,i+1,i+2,i+3),hue,True)
+            tuft.face((i+3,i+2,i+4),hue,True)
+    near=tuft.finish()
+
+    def carpet(x0,y0,nx,ny,step,fade=False):
+        for j in range(ny):
+            for i in range(nx):
+                # Outer two metres taper to individual tips, not a cut rectangular edge.
+                radius=hypot((2*i+1-nx)/nx,(2*j+1-ny)/ny)
+                if fade and radius>=1.:
+                    continue
+                source=near if step<.75 else shapes[rng.randrange(2)]
+                ob=bpy.data.objects.new("Ballico · mata de banda",source.data)
+                col.objects.link(ob)
+                x,y=x0+(i+.5)*step,y0+(j+.5)*step
+                z=_crown(x,y)
+                # Lower blades at the outside of the patch to blend into the shader.
+                short = .63 if min(i,j,nx-i-1,ny-j-1)==0 else 1.
+                if fade:
+                    short=max(.012,1.-radius**1.65)**2
+                dx=_crown(x+.5,y)-_crown(x-.5,y)
+                dy=_crown(x,y+.5)-_crown(x,y-.5)
+                ob.location=(x,y,z-.0007)
+                ob.rotation_mode='ZXY'
+                ob.rotation_euler=(dy,-dx,rng.randrange(4)*pi/2)
+                ob.scale=(step*2,step*2,r(.83,1.07)*short)
+    carpet(-8.95,-37.946,10,5,.5)
+    carpet(-52.4,-30.,16,16,1.,True)
+    carpet(-3.1,35.18,6,2,1.,True)
+    for source in shapes+[near]:
+        bpy.data.objects.remove(source,do_unlink=True)
+
+
+def _chair(g,cx,cy,width,m):
+    """Filleted, slightly cupped shell with turned lip and a two-colour backrest."""
+    blue, white, metal = m['seat'],m['white'],m['metal']
+    # Section in the YZ plane, clockwise from the rear as seen from the stands.
+    profile=[(-.231,-.25),(.191,-.25),(.221,-.246),(.236,-.236),(.24,-.218),
+             (.235,-.200),(.222,-.188),(.198,-.181),(.102,-.187),(.02,-.197),
+             (-.071,-.197),(-.115,-.187),(-.15,-.157),(-.163,-.104),
+             (-.171,-.014),(-.175,.066),(-.184,.169),(-.185,.204),
+             (-.19,.225),(-.203,.235),(-.231,.235),(-.246,.228),(-.254,.206),
+             (-.26,.126),(-.261,.076),(-.255,-.08),(-.25,-.2),(-.245,-.236)]
+    n=len(profile)
+    row=(-1.,-.988,-.951,-.85,-.63,-.36,0.,.36,.63,.85,.951,.988,1.)
+    start=len(g.v)
+    for u in row:
+        for j,(y,z) in enumerate(profile):
+            # Rolled corners, shallow lumbar relief and moulded side bolsters.
+            factor=max(0.,(abs(u)-.929)/.071)**2
+            if 4<=j<=13:
+                z+=.014*u**2*(1.-factor)
+            if 12<=j<=17:
+                y+=.018*u**2*(1.-factor)
+            if j>=17:
+                z-=.03*abs(u)**6
+            g.v.append((cx+u*width*.5,cy+y*(1.-.055*factor),z*(1.-.045*factor)))
+    for r in range(len(row)-1):
+        for j in range(n):
+            a=start+r*n+j
+            b=start+r*n+(j+1)%n
+            g.face((a,b,b+n,a+n),white if 17<=j<=21 else blue,True)
+    g.face(tuple(range(start+n-1,start-1,-1)),blue)
+    end=start+n*(len(row)-1)
+    g.face(tuple(range(end,end+n)),blue)
+    for s in (-1,1):
+        x=cx+s*width*.387
+        g.rod((x,cy-.256,-.287),(x,cy-.256,.142),.012,metal)
+        for z,y in ((.133,-.172),(-.081,-.153)):
+            g.rod((x,cy+y-.014,z),(x,cy+y,z),.0085,metal,10)
+        g.rod((x,cy-.113,-.259),(x,cy+.211,-.259),.012,metal,8)
 
 
 def _corner_flags(col,m):
@@ -437,6 +680,14 @@ def _pits(col,m):
             g.box((q,(back+front)/2,-.27),(.076,front-back,.776),m['cement'])
         g.box((cx,front-.034,-.32),(w,.068,.67),m['cement'])
         g.box((cx,front-.071,.015),(w,.142,.052),galvanized)
+        for k in range(round(w/.55)):
+            x=lo+.19+.55*k
+            for y in (front-.021,front-.118):
+                g.rod((x,y,.039),(x,y,.044),.010,m['steel'],8)
+                g.rod((x,y,.044),(x,y,.046),.007,galvanized,6)
+        for j in range(3):
+            g.rod((lo,front-.051-.019*j,.041),(hi,front-.051-.019*j,.041),
+                  .0032,m['steel'],6)
         # Stepped access on the side of each pit closest to the centre line.
         near_lo = cx>=0
         step_x = lo+.48 if near_lo else hi-.48
@@ -445,6 +696,12 @@ def _pits(col,m):
             sy = front-.2-j*.30
             g.box((step_x,sy,(top+floor)/2),(.81,.305,top-floor),m['cement'])
             g.box((step_x,sy-.133,top+.004),(.8,.035,.008),galvanized)
+            for grip in (-.008,0.,.008):
+                g.rod((step_x-.395,sy-.133+grip,top+.008),
+                      (step_x+.395,sy-.133+grip,top+.008),.0023,m['steel'],5)
+            for side in (-1,1):
+                q=step_x+.378*side
+                g.rod((q,sy-.133,top+.008),(q,sy-.133,top+.013),.007,m['metal'],8)
         x1,x2 = (lo+.945,hi-.08) if near_lo else (lo+.08,hi-.945)
         middle, width = (x1+x2)/2, x2-x1
         # The opaque blue kickboard and narrow bench face the pitch.
@@ -455,10 +712,7 @@ def _pits(col,m):
         for i in range(count):
             px = x1+(i+.5)*width/count
             wide = min(.49,width/count-.042)
-            g.box((px,cy+.015,floor+.435),(wide,.439,.073),m['blue'])
-            g.box((px,cy-.221,floor+.65),(wide,.072,.466),m['blue'])
-            g.box((px,cy-.211,floor+.875),(wide-.015,.073,.042),m['white'])
-            g.rod((px-.184,cy-.249,floor+.32),(px-.184,cy-.249,floor+.83),.012,galvanized)
+            _chair(g,px,cy,wide,m)
         # Roof is a translucent quarter ellipse with projecting peak.
         def frame(x,j):
             a=j*pi/20
@@ -480,53 +734,141 @@ def _pits(col,m):
                 glass.patch([frame(xx,j) for j in range(11)]+[(xx,tip[1],0),(xx,back+.097,0)],m['acrylic'])
         pit = g.finish()
         edge = pit.modifiers.new("Cantos de las butacas", 'BEVEL')
-        edge.width = .016
+        edge.width = .004
         edge.segments = 3
         edge.limit_method = 'ANGLE'
         edge.angle_limit = math.radians(55)
         glass.finish()
 
 
-def _text(col, word, center, angle, width, height, mat, floor=False):
-    """Editable, plain type recalling the local advertising, without image files."""
-    font = bpy.data.curves.new('Rótulo · '+word, 'FONT')
-    font.body = word
-    font.align_x, font.align_y = 'CENTER','CENTER'
-    font.resolution_u = 4
-    font.offset = .009
-    font.materials.append(mat)
-    ob = bpy.data.objects.new('Rótulo · '+word,font)
-    col.objects.link(ob)
-    ob.location = center
-    ob.rotation_euler = (0 if floor else pi/2,0,angle)
-    # Use the built-in Bfont in normal weight. The caller fits all panels in one evaluation.
-    return ob, width, height
+def _atlas():
+    """One packed atlas shared by screen prints, the bag badge and the football."""
+    key = 'pintura-campo-97.jpg'
+    im = bpy.data.images.get(key)
+    if im is None:
+        im = bpy.data.images.load(str(Path(__file__).resolve().parents[1]/'assets'/key))
+        im.pack()
+        im.filepath = '//assets/' + key
+    return im
 
 
-def _fit_text(tasks):
-    bpy.context.view_layer.update()
-    for ob,w,h in tasks:
-        bounds = ob.bound_box
-        span = max(b[0] for b in bounds)-min(b[0] for b in bounds)
-        high = max(b[1] for b in bounds)-min(b[1] for b in bounds)
-        ob.scale = (min(w/max(span,.01),h*2.45),h/max(high,.01),1.)
+def _pigment(mat, scale=1.):
+    """Modulate any base (cloth, ivory leather, coated steel) with the baked ink."""
+    tree = mat.node_tree
+    shader = tree.nodes['Principled BSDF']
+    tex = tree.nodes.new('ShaderNodeTexImage')
+    tex.image = _atlas()
+    tex.label = 'Pintura de 1997 · arte de la maqueta'
+    tex.location = (-650,720)
+    tex.interpolation = 'Linear'
+    tex.extension = 'EXTEND'
+    ink = tree.nodes.new('ShaderNodeMixRGB')
+    ink.location = (-250,470)
+    ink.blend_type = 'MULTIPLY'
+    ink.inputs[0].default_value = scale
+    color = shader.inputs['Base Color']
+    if color.links:
+        tree.links.new(color.links[0].from_socket,ink.inputs[1])
+    else:
+        ink.inputs[1].default_value = color.default_value
+    tree.links.new(tex.outputs[0],ink.inputs[2])
+    tree.links.new(ink.outputs[0],color)
+    return mat
+
+
+def _uvs(ob, coords, reverse=None):
+    """Assign per-vertex atlas pixel positions. Origin in the top-left."""
+    mesh = ob.data
+    uv = mesh.uv_layers.new(name="Pintura de imprenta",do_init=False)
+    values = array('f')
+    for face in mesh.polygons:
+        mirror = reverse(face.center) if reverse else None
+        for i in face.vertices:
+            u,v=coords[i]
+            if mirror is not None:
+                u=2*mirror-u
+            values.extend((u/6528.,1.-v/1728.))
+    uv.data.foreach_set("uv",values)
+
+
+def _weather(mat, scale, depth, strength=.38, stain=.14):
+    """Finish on sheet metal, painted lines, acrylic and cast mouldings."""
+    nt = mat.node_tree
+    bsdf = nt.nodes['Principled BSDF']
+    def add(kind,x,y):
+        n = nt.nodes.new('ShaderNode'+kind)
+        n.location = (x,y)
+        return n
+    link = nt.links.new
+    position = add('TexCoord',-1180,-240).outputs['Object']
+    def noise(s,y):
+        node = add('TexNoise',-937,y)
+        node.inputs['Scale'].default_value = s
+        node.inputs['Detail'].default_value = 3.5
+        node.inputs['Roughness'].default_value = .63
+        link(position,node.inputs['Vector'])
+        return node.outputs['Fac']
+    big = noise(scale*.075,310)
+    fine = noise(scale,-90)
+    mix = add('MixRGB',-660,115)
+    mix.inputs[0].default_value = .58
+    link(big,mix.inputs[1])
+    link(fine,mix.inputs[2])
+    ramp = add('ValToRGB',-470,245)
+    for stop, factor, pos in zip(ramp.color_ramp.elements,(1.-stain,1.04),(.24,.72)):
+        stop.color = tuple(c*factor for c in mat.diffuse_color[:3])+(1.,)
+        stop.position = pos
+    link(mix.outputs[0],ramp.inputs[0])
+    link(ramp.outputs[0],bsdf.inputs['Base Color'])
+    bump = add('Bump',-348,-93)
+    bump.inputs['Distance'].default_value = depth
+    bump.inputs['Strength'].default_value = strength
+    link(fine,bump.inputs['Height'])
+    link(bump.outputs['Normal'],bsdf.inputs['Normal'])
+    rough = add('MapRange',-630,-230)
+    r = bsdf.inputs['Roughness'].default_value
+    rough.inputs['To Min'].default_value = max(.03,r-.24)
+    rough.inputs['To Max'].default_value = min(1.,r+.22)
+    link(big,rough.inputs[0])
+    link(rough.outputs[0],bsdf.inputs['Roughness'])
+    return mat
 
 
 def _boards(col,m):
-    # Readable words observed in the 90s archive; coloured panels stand in for
-    # screen-printed artwork. Their order varies between games.
-    signs = [
-        ('SANTA LUCÍA','gold','red'), ('VICHY CATALAN','cream','ink'),
-        ('PANAMOTOR','white','green'), ('MoviStar','ink','aqua'),
-        ('Estrella Damm','red','cream'), ('PUMA','ink','white'),
-        ('la Caixa','marine','white'), ('TOYOTA','white','red'),
-        ('OPEL','gold','ink'), ('El Periódico','red','white'),
-        ('FINISTERRE','white','red'), ('Caixa de Sabadell','blue','cream'),
-    ]
+    # Order is modeled on the west-side photo and the 1997 RTVE view. It varies by game.
     boards = _Geometry("06 · Carteles y caballetes de banda",col)
+    prints = _Geometry("06 · Chapa y lona · rotulación de época",col)
     fence = _Geometry("07 · Cerramiento · montantes y remate",col)
     mesh = _Geometry("07 · Cerramiento · malla galvanizada",col)
-    words = []
+    enamel = _pigment(_weather(_material('Serigrafía sobre chapa',(250,247,237),.37,.065),
+                                4.4,.0043,.52,.235))
+    tarp = _pigment(_weather(_material('Lona de portería',(245,244,236),.66),
+                              18.,.007,.61,.28))
+    coords = []
+    rng = random.Random(210697)
+    seq = {
+        # The north and south ends have different runs. Avoid a recurring visual pattern.
+        (-1,0):[10,1,6,9,4,13,10,12,2,3,4,8,11],
+        (1,0):[8,3,2,5,4,12,10,13,7,1,6,4,14],
+        (-1,-1):[12,0,1,2,3,4,6],
+        (-1,1):[3,2,8,4,6,14,12],
+        (1,-1):[14,8,12,10,9,6,3,11,7],
+        (1,1):[4,1,6,0,2,8,13,15,3],
+    }
+
+    def canvas(idx,at,mat,nu,nv):
+        start = len(prints.v)
+        ox,oy = idx%4*1632+16,idx//4*288+16
+        for j in range(nv+1):
+            for i in range(nu+1):
+                u,v=i/nu,j/nv
+                prints.v.append(at(u,v))
+                coords.append((ox+u*1600,oy+(1-v)*256))
+        for j in range(nv):
+            for i in range(nu):
+                a=start+j*(nu+1)+i
+                prints.face((a,a+1,a+nu+2,a+nu+1),mat,True)
+
     def board(a,b,idx):
         x,y = (a[0]+b[0])/2,(a[1]+b[1])/2
         dx,dy = b[0]-a[0],b[1]-a[1]
@@ -536,20 +878,28 @@ def _boards(col,m):
         nx,ny = ty,-tx
         def at(u,v,z):
             return x+tx*u+nx*v,y+ty*u+ny*v,z
-        copy, color, ink = signs[idx%len(signs)]
-        boards.box(at(0.,0.,.432),(length,.066,.818),m[color],th)
-        boards.box(at(0.,-.015,.854),(length,.084,.034),m['metal'],th)
-        boards.box(at(0.,-.015,.023),(length,.099,.046),m['steel'],th)
+        phase = rng.uniform(0,2*pi)
+        # Slight sag between fixings in 0.8 mm sheet stock. Sheet faces the grass.
+        def skin(u,v):
+            ripple = .005*sin(15*u+phase+v)*sin(pi*v)+.002*cos(35*u+phase-2*v)
+            return at((u-.5)*length,.035+ripple,.046+v*.795)
+        canvas(idx,skin,enamel,27,4)
+        boards.box(at(0.,-.011,.432),(length,.065,.814),m['back'],th)
+        boards.box(at(0.,-.007,.849),(length,.095,.022),m['metal'],th)
+        boards.box(at(0.,-.007,.028),(length,.1,.042),m['steel'],th)
         for t in (-1,1):
-            q = t*(length*.5-.21)
-            boards.rod(at(q,-.036,.767),at(q,-.393,.018),.021,m['steel'],6)
-            boards.rod(at(q,-.393,.018),at(q,.04,.018),.016,m['steel'],6)
-            for z in (.10,.76):
-                boards.rod(at(q,.031,z),at(q,.039,z),.013,m['metal'],7)
-        words.append(_text(col,copy,at(0.,.037,.426),th,length*.90,.56,m[ink]))
-    def panels(f, a,b,count,idx):
-        for i in range(count):
-            board(f(a+(b-a)*i/count),f(a+(b-a)*(i+1)/count),i+idx)
+            q=t*(length*.5-.095)
+            boards.box(at(t*(length*.5-.005),.035,.441),(.012,.021,.793),m['metal'],th)
+            boards.rod(at(q,-.036,.767),at(q,-.393,.018),.021,m['steel'],7)
+            boards.rod(at(q,-.393,.018),at(q,.04,.018),.016,m['steel'],7)
+            for pos in (q,t*length*.17):
+                for z in (.094,.794):
+                    boards.rod(at(pos,.026,z),at(pos,.043,z),.014,m['steel'],8)
+                    boards.rod(at(pos,.043,z),at(pos,.047,z),.009,m['metal'],6)
+    def panels(f, a,b,designs):
+        for i,idx in enumerate(designs):
+            n=len(designs)
+            board(f(a+(b-a)*i/n),f(a+(b-a)*(i+1)/n),idx)
     def grille(f,a,b,count,h):
         steel=m['steel']
         for i in range(count+1):
@@ -576,23 +926,28 @@ def _boards(col,m):
         end_fence = lambda u: (_edge_end(s,u)-s*.55,-s*u)
         side = lambda u: (s*u,_edge_side(s,u)-s*.93)
         side_fence = lambda u: (s*u,_edge_side(s,u)-s*.42)
-        panels(end,-36.45,36.45,13,5 if s>0 else 9)
+        panels(end,-36.45,36.45,seq[s,0])
         grille(end_fence,-37.03,37.03,24,3.11)
         gap = 2.25 if s>0 else 13.65
         for t in (-1,1):
             lo,hi = (-53.93,-gap) if t<0 else (gap,53.93)
-            panels(side,lo,hi,9 if s>0 else 7,(3*s+t)%len(signs))
+            panels(side,lo,hi,seq[s,t])
             la,lb = (-54.25,-2.31) if t<0 else (2.31,54.25)
             grille(side_fence,la,lb,17,2.58)
-        # OPEL and la Caixa at the two sides of the goal: flat advertising mats.
-        for t,word,bg,fg in [(-1,'OPEL','cream','ink'),(1,'la Caixa','ink','white')]:
-            center=(s*54.03,t*8.58,.008)
-            boards.rect(s*52.77,s*55.29,center[1]-3.12,center[1]+3.12,.007,m[bg])
-            words.append(_text(col,word,center,-s*pi/2,5.51,1.65,m[fg],True))
+        # Flat fabric at the sides of the goals as in the RTVE view.
+        for t,idx in [(-1,16),(1,17)]:
+            def cloth(u,v):
+                fold = .0038*sin(18*u+2*v)*cos(6*v+u) + .002*cos(49*u-v)
+                return (s*(52.77+2.52*v),t*8.58-s*(u-.5)*6.24,.011+fold)
+            canvas(idx,cloth,tarp,38,10)
+            for u in (.01,.99):
+                for v in (.015,.985):
+                    x,y,z = cloth(u,v)
+                    boards.rod((x,y,z-.005),(x,y,z+.003),.021,m['metal'],9)
     boards.finish()
+    _uvs(prints.finish(),coords)
     fence.finish()
     mesh.finish()
-    _fit_text(words)
 
 
 def _materials():
@@ -618,10 +973,20 @@ def _materials():
     }
     mats = {k:_material(*values) for k,values in colors.items()}
     mats['grass'] = _grass()
+    mats['back'] = _weather(_material('Reverso · acero cincado',(136,137,127),.58,.39),11.,.002)
+    _weather(mats['steel'],8.4,.0033,stain=.36)
+    _weather(mats['metal'],28.,.0017,stain=.25)
+    _weather(mats['lime'],69.,.007,.67,.41)
+    _feather(mats['lime'])
+    _weather(mats['blue'],108.,.0016,stain=.19)
+    mats['seat'] = _weather(_material('Butaca moldeada · azul',(25,75,156),.40),
+                            83.,.0014,.27,.23)
+    _weather(mats['white'],16.,.0021,stain=.20)
     # Use a tinted surface over transparency rather than thick refractive glass
     # for the old transparent dugout covers photographed at the stadium.
     ac = _material("Metacrilato de banquillo", (177,208,215),.25,.1)
     ac.diffuse_color = (*ac.diffuse_color[:3],.41)
+    _weather(ac,2.,.0017,.54,.26)
     tree = ac.node_tree
     tr = tree.nodes.new('ShaderNodeBsdfTransparent')
     mix = tree.nodes.new('ShaderNodeMixShader')
