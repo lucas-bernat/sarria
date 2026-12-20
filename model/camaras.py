@@ -12,7 +12,7 @@ SHOTS = [
  ('04 · Gol Nord y marcador', (-92,7,42), (3,-4,.5), 28),
  ('05 · A ras de césped', (-48,-25,1.60), (0,24,6.3), 25),
  ('06 · La curva de Mitre', (-37.3,-55.22,16.78), (3,6,4), 23),
- ('07 · Avinguda de Sarrià', (53,-79,2.6), (18,-62,8), 24),
+ ('07 · Avinguda de Sarrià', (51.5,-76.9,2.35), (24,-58,5.27), 23),
  ('08 · Tribuna desde el lateral', (10,42.9,4.15), (0,-32,6.0), 25),
  ('09 · Planta', (0,0,261), (0,0,0), 0),
  ('10 · Gradería oeste', (12,177,123), (0,-3,5), 37),
@@ -28,10 +28,16 @@ def orient(obj,eye,target):
 def sunlight(col):
     # Sol de poniente, con luz a través de la grada descubierta.
     data=bpy.data.lights.new('Sol de junio · simulación libre','SUN')
-    data.color=(1.,.749,.478); data.energy=6.60; data.angle=radians(1.03)
+    data.color=(1.,.789,.562); data.energy=5.25; data.angle=radians(.66)
     obj=bpy.data.objects.new('Sol · tarde sobre General Mitre', data)
     col.objects.link(obj)
-    orient(obj,(-72,-97,59),(0,0,0))
+    orient(obj,(-69,-94,90.8),(0,0,0))
+    lamp=bpy.data.lights.new('Rebote del césped · foso','AREA')
+    lamp.energy=65;lamp.color=(1,.79,.62);lamp.size=2.75;lamp.shape='DISK'
+    lamp.spread=radians(106)
+    fill=bpy.data.objects.new('Luz indirecta · foso de los suplentes',lamp)
+    col.objects.link(fill)
+    orient(fill,(-4.78,-36.85,2.40),(-6.45,-38.021,.203))
     rebote=bpy.data.lights.new('Luz rebotada · acera de Preferència','AREA')
     rebote.energy=280
     rebote.shape='DISK';rebote.size=7
@@ -65,6 +71,16 @@ def cameras(col):
         data.sensor_width=36; data.clip_start=.05; data.clip_end=2800; data.display_size=1.1
         data.passepartout_alpha=1
         if not i: scene.camera=o
+    for num,title,eye,aim,mm in [
+        (24,'Gol Nord · las siete bocas',(13.0,-35.,44.),(-61,-.2,4.),32),
+        (25,'Mitre · desde el punto de penalti opuesto',(40.,1.25,7.5),(-60,0,5.5),37),
+        (26,'El paseo de Can Ràbia',(51.6,-86.25,1.63),(25.,-74.5,3.94),33),
+        (27,'La forja de Tribuna',(-13.6,-92.,4.2),(1.3,-67.6,11.92),34),
+        (28,'El banderín de la despedida',(53.43,-35.93,.761),(52.44,-34.94,.787),16.0)]:
+        data=bpy.data.cameras.new(title)
+        o=bpy.data.objects.new(f'{num:02d} · {title}',data); col.objects.link(o)
+        data.lens=mm;data.clip_start=.035;data.clip_end=3000;data.passepartout_alpha=1.
+        orient(o,eye,aim)
     scene.frame_start=1;scene.frame_end=240;scene.render.fps=24
     # Una cámara independiente deja las once vistas de estudio intactas.
     data=bpy.data.cameras.new('Pase de cámara · 10 s')

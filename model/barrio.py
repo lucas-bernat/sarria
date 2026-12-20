@@ -2,12 +2,13 @@
 
 Las polilíneas próximas se trazan en el recorte ICGC de 910 × 680 m (junio
 de 1994). Los alzados y los edificios lejanos son interpretativos. +X hacia
-Gol Sud, +Y hacia la visera. Materiales y geometría propios, sin bitmaps.
+Gol Sud, +Y hacia la visera. Superficies escaneadas y geometría procedural.
 """
 import bpy
 from math import pi, radians, sin, cos, hypot, atan2
 import random
 from mathutils import Vector
+from model import arbolado, fincas, mobiliario, coches
 
 R = random.Random(19970621)
 M = {}
@@ -54,18 +55,18 @@ def mat(tag, h, rough=.76, grain=0., metal=0.):
 
 
 def materials():
-    for tag, h in [('Pavimento','b0a79a'),('Tierra','ae8d68'),('Albero','bca078'),
+    for tag, h in [('Pavimento','b0a79a'),('Tierra','947b61'),('Albero','bca078'),
                    ('Asfalto','55565a'),('Acera','acaaa4'),('Losas','bdbcb5'),
-                   ('Terrado','a56a51'),('Ladrillo','a46047'),('Obra vista','98503d'),
-                   ('Arena','ccae8d'),('Ocre','bc906e'),('Piedra','c6b6a3'),
+                   ('Terrado','a56a51'),('Ladrillo','9e6751'),('Obra vista','905846'),
+                   ('Arena','bcab94'),('Ocre','bc906e'),('Piedra','c6b6a3'),
                    ('Cal','d8d5c9'), ('Marrón','765546'),('Garaje','797575'),
                    ('Hierba','5a6135'),('Copa','445033'),('Sombra','36442a'),
-                   ('Hoja','636c3a'),('Olivo','7b8050'),('Tronco','5a4737'),
+                   ('Hoja','636c3a'),('Olivo','7b8050'),('Tronco','978a71'),
                    ('Collserola','586454'),('Vallès','748072'),('Cumbre','84928b')]:
         mat(tag,h,.85,.5 if tag not in ['Asfalto','Acera'] else 2)
-    for tag,h in [('Ventana','36434b'),('Cielo','73818b'),('Cortina','afafa9'),('Cristal','263237'),('Reflejo','54646d')]:
+    for tag,h in [('Ventana','36434b'),('Cielo','6b7477'),('Cortina','afafa9'),('Cristal','263237'),('Reflejo','54646d')]:
         mat(tag,h,.24,0,.35)
-    for tag,h in [('Línea','e0d8c3'),('Forja','34383a'),('Verde','285859'),
+    for tag,h in [('Línea','c9c4b1'),('Forja','34383a'),('Verde','285859'),
                   ('Acero','818889'),('Neumático','212325'),('Toldo','cb9e65'),
                   ('Persiana','9b8570'),('Alero','dedbd0'),('Faro','fff3d5'),
                   ('Rojo','9d291f'),('Matrícula','ebe9e2'),('Azul','28456a')]:
@@ -200,6 +201,8 @@ def slab(c,title,origin,w,d,n,theta,kind='Piedra',detail=1,style='balcon',h0=0):
                 b.stick((x,y,top+h),(x,y,top+h+3.75),.044,'Forja')
                 for k in range(3):
                     b.stick((x-1,y,top+h+2.6+.4*k),(x+1,y,top+h+2.6+.4*k),.028,'Acero')
+    fincas.azotea(b,w,d,top,detail,title)
+    fincas.detalles(b,w,d,n,detail,style,title)
     return b.obj(title,c,(*origin,BASE+h0),theta)
 
 
@@ -223,7 +226,7 @@ def city(parent):
     # Bloques escalonados de la acera occidental de la avenida.
     for i in range(6):
         x=773-i*45; y=792-i*8
-        building('Avinguda de Sarrià · módulo %d'%(i+1),(x,y),(x-44,y-8),21,9,'Piedra','vertical')
+        building('Avinguda de Sarrià · módulo %d'%(i+1),(x,y),(x-44,y-8),[21,23,22,19,22,21][i],[9,8,9,10,9,9][i],('Piedra','Arena','Ocre','Piedra','Arena','Piedra')[i],('vertical','galeria','vertical','balcon','vertical','vertical')[i])
     building('Avinguda de Sarrià · torre de esquina',(825,800),(779,792),16,10,'Arena','vertical')
     building('Sarrià · obra vista',(905,920),(843,910),23,10,'Ladrillo','vertical')
     building('Sarrià · balconeras',(1051,958),(935,929),19,11,'Obra vista','galeria')
@@ -273,7 +276,7 @@ def road(mesh,points,w,lanes=2,off=0.,edge=True):
         for i in range(1,lanes):
             v=w*(i/lanes-.5)
             for j in range(int(d/5)):
-                mesh.box(x+(j*5+2.5)*c-v*s,y+(j*5+2.5)*s+v*c,BASE+.049+off,2,.106,.01,'Línea',a)
+                mesh.box(x+(j*5+2.5)*c-v*s,y+(j*5+2.5)*s+v*c,BASE+.042+off,2,.106,.0016,'Línea',a)
         if edge:
             for f in [-1,1]:
                 v=(w/2+1.15)*f
@@ -282,7 +285,7 @@ def road(mesh,points,w,lanes=2,off=0.,edge=True):
                 mesh.box(x0-v*s,y0+v*c,BASE+.11+off,d+.09,.21,.21,'Losas',a)
         if k>0 and d>27:
             for j in range(-int(w/2)+1,int(w/2)):
-                mesh.box(x+4*c-j*s,y+4*s+j*c,BASE+.056+off,3.4,.5,.013,'Línea',a)
+                mesh.box(x+4*c-j*s,y+4*s+j*c,BASE+.042+off,3.4,.5,.0016,'Línea',a)
 
 
 def training(parent):
@@ -321,8 +324,36 @@ def training(parent):
             B(x,y,2.22,.083,.083,4.52,'Acero')
         for h in range(15):
             b.line(a,d,.014,.87+h*.25,.018,'Forja')
+    # El campo de entrenamiento se reconoce por el par de porterías blancas
+    # en sentido transversal al eje del estadio. Posiciones aproximadas.
+    for y,sgn in ((-6.27,-1),(24.1,1)):
+        for x in (95.5,100.5):
+            b.stick((x,y,BASE+.024),(x,y,1.98),.053,'Cal',10)
+            b.stick((x,y,1.92),(x,y+sgn*1.34,BASE+.026),.036,'Cal',8)
+            b.stick((x,y,BASE+.04),(x,y+sgn*1.34,BASE+.04),.034,'Cal',8)
+        b.stick((95.46,y,1.98),(100.54,y,1.98),.054,'Cal',10)
+        for i in range(26):
+            x=95.5+i*.2
+            b.stick((x,y,1.96),(x,y+sgn*1.34,BASE+.026),.007,'Línea',4)
+        for j in range(1,12):
+            u=j/12
+            b.stick((95.5,y+sgn*u*1.34,1.96-u*2.10),(100.5,y+sgn*u*1.34,1.96-u*2.10),.006,'Línea',4)
     # Pista contigua, tapia y pabellón bajo junto al anexo.
     B(110,-34,BASE+.008,43,41,.03,'Tierra')
+    # El extremo inmediato a Gol Sud era un conjunto de almacenes y cobertizos.
+    r=random.Random(1996)
+    for k in (0,1):
+        x=92.7+10.8*k
+        B(x,-17.5,1.34-.33*k,7.3,9.1,3.01-.66*k,'Garaje' if k else 'Ladrillo')
+        for t in range(17):
+            B(x+(.46*t-3.68),-17.5,3.08-abs(8-t)*.043-.66*k,.47,9.6,.091,'Alero' if k!=1 else 'Zinc')
+        for t in (-1,1):
+            B(x+t*2,-22.12,1.21-.33*k,2.92,.14,2.72-.66*k,'Forja')
+    for i in range(22):
+        x=91.7+r.uniform(0,35); y=r.uniform(-48,-28)
+        a=r.uniform(-.24,.12); k=r.choice(('Garaje','Piedra','Polvo','Zinc','Marrón'))
+        for j in range(r.randrange(2,7)):
+            B(x,y,BASE+.092+j*.15,3.4,1.36,.135,k,a)
     B(104,-56.2,1.56,30,8.2,3.45,'Cal')
     for j in range(12):
         B(90.25+j*2.5,-60.32,1.52,2.25,.14,1.82,'Ventana')
@@ -340,49 +371,51 @@ def training(parent):
 
 
 def car_proto(idx):
-    b=Mesh(); B=b.box; paint='Carrocería '+str(idx)
-    length=R.uniform(3.7,4.49)
-    v=[]
-    for z,x0,x1,w in [(.25,-length/2+.08,length/2-.08,.76),(.50,-length/2,length/2,.86),
-                       (.83,-length/2+.04,length/2-.05,.845),(.93,-length/2+.16,length/2-.22,.79),
-                       (.94,-1.52,1.08,.78),(1.41,-(1.46 if idx%2 else 1.12),.51,.69),
-                       (1.46,-(1.4 if idx%2 else 1.06),.44,.63)]:
-        v.extend([(x0,-w,z),(x1,-w,z),(x1,w,z),(x0,w,z)])
-    for j in range(6):
-        b.faces(v[j*4:j*4+8],[(i,(i+1)%4,(i+1)%4+4,i+4) for i in range(4)],'Cristal' if j==4 else paint)
-    b.faces(v[-4:],[(0,1,2,3)],paint)
-    for side in (-1,1):
-        for j in [-1,1]:
-            x=length*.32*j
-            b.stick((x,.705*side,.32),(x,.88*side,.32),.312,'Neumático',12)
-            b.stick((x,.87*side,.32),(x,.89*side,.32),.195,'Acero',10)
-            B(side*length/2,j*.56,.72,.072,.39,.18,'Faro' if side==1 else 'Rojo')
-        B(side*length/2,0,.467,.105,1.63,.143,'Neumático')
-        B(side*(length/2+.056),0,.55,.026,.46,.115,'Matrícula')
-        B(-.27,side*.74,1.18,.096,.058,.51,paint)
-        B(.68,side*.86,1.,.177,.22,.12,paint)
-    return b
+    return coches.crear(idx,Mesh)
 
 
 def treetop(idx):
-    b=Mesh()
-    b.stick((0,0,0),(.05,-.07,3.9),.20,'Tronco',9,.106)
-    tones=['Sombra','Copa','Hoja','Olivo'] if idx%2 else ['Sombra','Copa','Copa','Hoja']
-    # Copa irregular con ramillas y racimos de hojas de tres dimensiones.
-    for j in range(17):
-        theta=j*2.39996; rad=R.uniform(.75,2.08)*(1 if j<=12 else .59)
-        center=Vector((rad*cos(theta),rad*sin(theta),R.uniform(3.65,5.75) if j<=12 else R.uniform(5.55,6.65)))
-        b.stick((.03,0,2.21+j*.062),center,.086,'Tronco',5,.022)
-        radius=R.uniform(.92,1.36)
-        for k in range(110):
-            t=R.uniform(0,2*pi); h=R.uniform(-1,1); si=(1-h*h)**.5
-            direction=Vector((si*cos(t),si*sin(t),h))
-            p=center+direction*radius*R.uniform(.44,1.03)
-            v=Vector((R.uniform(-1,1),R.uniform(-1,1),R.uniform(-.4,1))).normalized() * R.uniform(.09,.31)
-            u=v.orthogonal().normalized()*R.uniform(.09,.29)
-            col=tones[min(3,max(0,int(1.35+direction.z*1.05+R.uniform(-.79,1.43))))]
-            b.faces([p+v,p+u,p-v,p-u,p+Vector((0,0,.16))],[(0,1,4),(1,2,4),(2,3,4),(3,0,4)],col)
-    return b
+    return arbolado.crear(idx,Mesh)
+
+
+def solar(b,tree):
+    """Desmonte al otro lado de la calle tras Preferència, según el vuelo de 1996."""
+    # El límite se recorta contra las calles de la ortofoto. Las casetas y la
+    # vegetación espontánea sólo dan escala al solar, no documentan su uso.
+    r=random.Random(614)
+    def punto(u,v):
+        return xy(921+(u-571.5)*2/3,642+(v-405)*2/3)
+    def z(u,v,extra=0.):
+        return (*punto(u,v),BASE+.013+extra)
+    contorno=[(632,27),(700,-29),(870,-32),(938,237),(864,257),(811,230)]
+    b.faces([z(*p) for p in contorno],[tuple(reversed(range(len(contorno))))],'Tierra')
+    for j,(a,c) in enumerate(zip(contorno,contorno[1:]+contorno[:1])):
+        x,y=punto(*a);X,Y=punto(*c)
+        if j in (0,1):continue
+        b.line((x,y),(X,Y),.17,.04,.39,'Piedra')
+        n=round(hypot(X-x,Y-y)/3.8)
+        for t in range(n):
+            f=t/n;xx=x+(X-x)*f;yy=y+(Y-y)*f
+            b.box(xx,yy,.83,.061,.061,1.96,'Forja')
+            for _ in range(r.randrange(9,26)):
+                m=r.choice(('Secano','Jaramago','Hierbajo','Hierba'))
+                u=xx+r.gauss(0,1.08); v=yy+r.gauss(0,.81)
+                a=r.random()*pi
+                rad=r.uniform(.16,.84)
+                for k in range(4):
+                    b.stick((u,v,BASE+.018),(u+rad*cos(a+k),v+rad*sin(a+k),BASE+rad*r.uniform(.36,1.39)),rad*.3,m,4,.04)
+        for h in range(7):b.line((x,y),(X,Y),.012,.29+h*.241,.015,'Forja')
+    # Rastros de zahorra, sin parcelas de coches repetidas.
+    for i in range(58):
+        u=r.uniform(716,891);v=r.uniform(2,min((u-653)*1.05,216))
+        x,y=punto(u,v); a=r.uniform(-.3,.08)
+        if u>852 and v<.29*(u-852):continue
+        m=r.choice(('Tierra pisada','Baldío','Polvo'))
+        d=r.uniform(.2,.88)
+        b.box(x,y,BASE+.0136+i*.00004,r.uniform(.68,6.4),d,.0006,m,a)
+    for j in range(8):
+        x,y=punto(896+j*6,52+j*23)
+        tree(x,y,r.uniform(.73,1.17))
 
 
 def landscape(parent):
@@ -403,30 +436,58 @@ def landscape(parent):
            ([(1228,564),(1089,604)],7.,2), ([(1003,397),(849,180)],8.,2)]
     for k,(pts,w,l) in enumerate(roads):
         road(b,[xy(*p) for p in pts],w,l,.0017*k,k!=4)
+    # Los accesos a las fincas al este del solar completan el borde de manzana.
+    def orto(u,v):
+        return xy(921+(u-571.5)*2/3,642+(v-405)*2/3)
+    for line in [((879,-52),(907,68),(941,211),(955,260)),((953,254),(874,274),(829,277)),
+                 ((912,513),(1008,488)),((943,604),(1034,580))]:
+        road(b,[orto(*pt) for pt in line],6.,2,.002)
     for j in (-4,-3,3,4):
         if j<-3 or j>=3:
             road(b,[(j*49+24,-295),(j*49+24,284)],8,2,.01)
     b.obj('Cotas de calle · Ronda, avenida y accesos',parent)
     training(parent)
-    # Sólo hay diez mallas de coches y cinco prototipos de árbol.
-    car_models=[]; tree_models=[]
+    mobiliario.construir(parent, Mesh, mat, M)
+    # Se comparten once mallas de vehículos y cinco prototipos de árbol.
+    car_models={}; tree_models={}
     def place(factory,bank,collection,name,index,x,y,z,angle,scale):
-        if index>=len(bank):
-            obj=factory(len(bank)).obj(name,collection)
-            bank.append(obj.data)
+        if index not in bank:
+            obj=factory(index).obj(name,collection)
+            bank[index]=obj.data
         else:
             obj=bpy.data.objects.new(name,bank[index]); collection.objects.link(obj)
         obj.location=(x,y,z); obj.rotation_euler.z=angle; obj.scale=(scale,)*3
-    def car(x,y,a,scale=1):
-        i=len(car_models) if len(car_models)<10 else R.choice([0,0,0,1,2,3,4,5,5,6,7,8,9])
-        place(car_proto,car_models,cars,'Turismo · años noventa',i,x,y,BASE+.07,a,scale)
+    aparcados=[]
+    def car(x,y,a,scale=1,modelo=None,altura=.046):
+        # Prueba de los ejes separadores sobre la huella de cada vehículo.
+        for u,v,t in aparcados:
+            if hypot(x-u,y-v)>5.4: continue
+            if all(abs((x-u)*cos(k)+(y-v)*sin(k)) <
+                   sum(2.34*abs(cos(q-k))+1.01*abs(sin(q-k)) for q in (a,t))
+                   for k in (a,a+pi/2,t,t+pi/2)):
+                return
+        aparcados.append((x,y,a))
+        i=R.choice([0,0,0,1,2,3,4,5,5,6,7,8,9]) if modelo is None else modelo
+        label='Taxi · Barcelona' if i==10 else 'Turismo · años noventa'
+        place(car_proto,car_models,cars,label,i,x,y,BASE+altura,a,scale)
     def tree(x,y,sz):
-        i=len(tree_models) if len(tree_models)<5 else R.randrange(5)
+        i=len(tree_models) if len(tree_models)<5 else (R.randrange(2) if hypot(x-53,y+79)<48 or hypot(x+30,y-65)<32 else R.randrange(2,5))
         place(treetop,tree_models,trees,'Plátano de sombra',i,x,y,BASE,R.random()*2*pi,sz)
     b=Mesh()
-    for xx,yy,count,angle in [(-47,80,24,.04),(-42,87,21,.04),(-38,96,17,.04),(-30,102,15,.04),
+    car(42.06,-80.36,atan2(13.76,47.25),modelo=10,altura=.048)
+    for x in (-54,-47,-37,-31,-20.5,-5.2,2.1,14.4,20.5,28.3,55.2,61.1):
+        xx,yy,slope=((-67.46,-83.72,-6.77/52.72) if x < -14.74 else
+                     (-14.74,-90.49,5.58/47.8) if x < 33.06 else (33.06,-84.91,13.76/47.25))
+        car(x,yy+(x-xx)*slope+R.uniform(1.82,2.01),atan2(slope,1)+R.uniform(-.022,.022),altura=.048)
+    # El solar tras Preferència estaba casi vacío en la fotografía de 1996.
+    # Se conserva una hilera corta al borde meridional, fuera del vial.
+    solar(b,tree)
+    # Entrada lateral junto al aparcamiento de los socios.
+    for x in (62.4,66.8,70.4):
+        tree(x,-79.8+ .28*(x-62.4),1.34)
+    for xx,yy,count,angle in [(11.2,77.8,9,-.397),
                               (34.5,-96,11,.50),(34.9,-104,14,.50),(34.3,-112,13,.50),
-                              (-28,142.6,15,-.55),(-17.8,149.2,20,-.55),
+                              (-31,151.7,8,.08),
                               (138.8,38.2,14,-.60),(144.3,44.0,13,-.60)]:
         c=cos(angle);s=sin(angle)
         b.box(xx+c*count*1.28,yy+s*count*1.28,BASE+.026,count*2.56+3,6.5,.04,'Garaje',angle)
@@ -445,7 +506,7 @@ def landscape(parent):
                 u=j+R.uniform(1,6)
                 if R.random()<.4 and i!=4:
                     r=side*w*.25
-                    car(x+u*c-r*s,y+u*s+r*c,ang+pi*(side>0))
+                    car(x+u*c-r*s,y+u*s+r*c,ang+pi*(side>0),altura=.0415+.0017*i)
                 for side in [-1,1]:
                     r=side*(w*.5+1.25)
                     tx=x+j*c-r*s; ty=y+j*s+r*c
@@ -456,20 +517,21 @@ def landscape(parent):
                         b.box(tx+s*side*1.25,ty-c*side*1.25,7.33,.59,.30,.13,'Acero',ang+pi/2)
                     if R.random()<.88 and (abs(tx)>80 or ty>73 or ty<-80):
                         tree(tx+.5,ty+.6,R.uniform(.91,1.77))
-    # Interior de la antigua explanada que se ve tras el lateral cubierto.
-    for i in range(6):
-        for j in range(13-i):
-            x=10+2.57*j; y=80+i*8.3+.11*x
-            b.box(x,y,BASE+.023,2.6,5.6,.04,'Garaje')
-            if R.random()<.65:
-                car(x,y,pi*.5+R.uniform(-.065,.065))
     for i in range(12):
         tree(-56+i*8.5,72.6+R.uniform(-.9,.9),R.uniform(.91,1.32))
     for i in range(15):
         tree(-67+R.uniform(-.6,.6),65+4.5*i,R.uniform(.85,1.15))
     for x in (-72.,-66.,-60.,-54.,-45.,-32.5,-23.,-16.,-8.,4.,12.,21.,33.,40.,49.,58.,65.,74.):
-        if 5<abs(x)<51 and x<0: continue
+        if -51<x<12: continue
         tree(x,-76.+.0018*x*x,R.uniform(.94,1.3))
+    # Realce de los encuentros de acera y de la zona de bolardos.
+    for m in range(3):
+        for x in range(-47,55,2):
+            p0=mobiliario._borde(x,.34+1.21*m)
+            p1=mobiliario._borde(x+2,.34+1.21*m)
+            b.line((x,p0[0]),(x+2,p1[0]),.012,BASE+.001,.001,'Garaje')
+            if not m:
+                b.line((x,p0[0]),(x,mobiliario._borde(x,2.76)[0]),.012,BASE+.001,.001,'Garaje')
     # Murete, puertas y aceras. Se deja libre el acceso a Preferència.
     for x0,x1 in [(-54,-34.2),(-26.5,-6.5),(6.5,51)]:
         b.box((x0+x1)/2,65,.17,x1-x0,.21,.69,'Piedra')
@@ -503,6 +565,22 @@ def horizon(parent):
 def build():
     R.seed(19970621)
     materials()
+    arbolado.materiales(mat,M)
+    fincas.paleta(mat)
+    coches.materiales(mat,M)
+    for tag in ('Taxi amarillo','Laca de turismo 10'):
+        p=M[tag].node_tree.nodes['Principled BSDF']
+        p.inputs['Coat Weight'].default_value=.21
+        p.inputs['Coat Roughness'].default_value=.27
+        p.inputs['Roughness'].default_value=.33
+    for tag,h in [('Jaramago','74683a'),('Tierra pisada','99856a'),('Polvo','aca18c'),('Secano','73684b'),('Hierbajo','6e722f'),('Baldío','968060')]:
+        mat(tag,h,.92,.87)
+    mat('Placa de cal','d3cbb4',.8)
+    for key in ('Ventana','Cristal','Reflejo','Cielo'):
+        bs=M[key].node_tree.nodes.get('Principled BSDF')
+        bs.inputs['Coat Weight'].default_value=.72
+        bs.inputs['Coat Roughness'].default_value=.115
+        bs.inputs['Roughness'].default_value=.135
     parent=group('06  Barcelona  ·  volumen de contexto')
     landscape(parent); city(parent); horizon(parent)
     return parent

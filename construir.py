@@ -32,7 +32,7 @@ for part in opt.partes.split(','):
 camaras.build()
 acabado.build()
 scene['Coordenadas']='Metros. Centro del campo (0,0,0). Gol Nord −X, Gol Sud +X, visera +Y. Norte de cuadrícula ≈ (−0,663, 0,749, 0).'
-scene['Versión']='Maqueta de estudio 01  ·  1996/97'
+scene['Versión']='Reconstrucción de Sarrià 02  ·  1996/97'
 scene['Base cartográfica']='ICGC, vuelo del 1 de junio de 1994. ETRS89 UTM 31 N. Centro del césped ≈ (427538.5, 4582779) m.'
 scene['Estado']='Reconstrucción interpretativa. Ver la ficha de fuentes y las hipótesis en LEEME.'
 bpy.context.view_layer.update()

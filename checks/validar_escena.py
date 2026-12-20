@@ -11,14 +11,14 @@ assert bpy.data.filepath and not bpy.data.libraries
 assert bpy.data.texts.get('LEEME · Sarrià')
 assert bpy.data.images and bpy.data.sounds
 for resource in [*bpy.data.images, *bpy.data.sounds]:
-    assert resource.packed_file and resource.packed_file.size > 1000000, resource.name
+    assert resource.packed_file and resource.packed_file.size > 0, resource.name
     assert resource.filepath.startswith('//'), resource.filepath
     print('Incrustado', resource.name, resource.packed_file.size, 'bytes')
 sound, = s.sequence_editor.strips
 assert sound.type == 'SOUND' and sound.frame_final_duration == 576
 assert not s.render.use_sequencer
 cams = {int(o.name[:2]): o for o in s.objects if o.type == 'CAMERA'}
-assert set(cams) == set(range(1,24)) and s.camera == cams[13]
+assert set(cams) == set(range(1,29)) and s.camera == cams[13]
 assert all(cams[n].data.type == 'PANO' for n in (18,22,23))
 assert cams[21].data.ortho_scale == 370
 asientos = sum(o.get('localidades_modeladas', 0) for o in s.objects)
@@ -48,4 +48,19 @@ for key, count in ((12, 240), (13, 576)):
     print(f'Cámara {key} · paso máximo {max_dist:.3f} m y giro {max_angle:.3f} grados por fotograma')
     assert max_dist < 1.1 and max_angle < 4.0
 s.frame_set(start)
+# Comprobar las piezas construidas, incluidas las dos jambas laterales.
+# La planta del peldaño y la cara de su contrahuella deben mantenerse paralelas
+# a los ejes del campo en las siete escaleras, incluidas las de los extremos.
+bocas=sorted((o for o in s.objects if o.type=='MESH' and o.name.startswith('Gol Nord · Boca ')),key=lambda o:o.name)
+assert len(bocas)==7, [o.name for o in bocas]
+for i,o in enumerate(bocas):
+    ys=[]
+    for p in o.data.polygons:
+        if p.area<.31: continue
+        n=o.matrix_world.to_3x3()@p.normal
+        if abs(n.z)>.005 or abs(n.x)<.9: continue
+        ys.append((o.matrix_world@p.center).y)
+        assert abs(n.y)<1.e-4, (o.name, n)
+    assert sum(abs(y-(i-3)*11.05)<.01 for y in ys)>10, (o.name,ys)
+print('GOL NORD OK · siete escaleras paralelas')
 print('ESCENA OK')

@@ -1,6 +1,8 @@
 """Render desde un .blend ya abierto con Blender en segundo plano."""
 from pathlib import Path
 import bpy,sys,argparse,time
+from math import radians
+from mathutils import Vector
 p=argparse.ArgumentParser()
 p.add_argument('--vistas',default='1,2,3,4')
 p.add_argument('--ancho',type=int,default=1920)
@@ -42,9 +44,17 @@ if opt.animacion:
     sc.render.image_settings.compression=12
     sc.cycles.use_animated_seed=False
     bpy.ops.render.render(animation=True)
+# Luz de día sobre el fondo de Mitre para cotejarlo con las fotos de archivo.
+sun=next(ob for ob in sc.objects if ob.type=='LIGHT' and ob.data.type=='SUN')
+sky=next(nd for nd in sc.world.node_tree.nodes if nd.type=='VECTOR_ROTATE')
+orient=sun.rotation_euler.copy()
+angle=sky.inputs['Angle'].default_value
 for n in (() if opt.animacion else map(int,opt.vistas.split(','))):
     camera=next(ob for ob in sc.objects if ob.type=='CAMERA' and ob.name.startswith('%02d ·'%n))
     sc.camera=camera
+    norte=n in (24,25)
+    sun.rotation_euler=Vector((-97.,43.,-83.)).to_track_quat('-Z','Y').to_euler() if norte else orient
+    sky.inputs['Angle'].default_value=radians(-11.96) if norte else angle
     if opt.jpg:
         sc.render.image_settings.file_format='JPEG'
         sc.render.image_settings.quality=96

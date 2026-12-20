@@ -224,6 +224,19 @@ def _materials():
         shader=_M[key].node_tree.nodes['Principled BSDF']
         shader.inputs['Coat Weight'].default_value=.61
         shader.inputs['Coat Roughness'].default_value=.077
+        # Variación con la altura del vidrio, veladuras finas en las aristas.
+        nt=_M[key].node_tree
+        geo=nt.nodes.new('ShaderNodeTexCoord'); geo.location=(-920,330)
+        sep=nt.nodes.new('ShaderNodeSeparateXYZ');sep.location=(-715,335)
+        ramp=nt.nodes.new('ShaderNodeValToRGB');ramp.location=(-500,335)
+        base=tuple(_M[key].diffuse_color)
+        for e,mult in zip(ramp.color_ramp.elements,(.48,1.36)):
+            e.color=tuple(mult*c for c in base[:3])+(1.,)
+        nt.links.new(geo.outputs['Generated'],sep.inputs[0])
+        nt.links.new(sep.outputs[2],ramp.inputs[0])
+        nt.links.new(ramp.outputs[0],shader.inputs['Base Color'])
+        shader.inputs['Metallic'].default_value=.59
+        shader.inputs['Roughness'].default_value=.127
     for key in ('Forja marfil','Letras de fachada','Nervio de ventana'):
         _finish(_M[key],.26,.0007,10.)
         _age(_M[key],.36)
@@ -959,10 +972,13 @@ def _ribbon(g,rows,east):
         cell={'DANI':14,'MOTOR REPRIS':15,'OPEL  ·  MOTOR REPRIS':15,
               'CAIXA DE TERRASSA':13,'Caixa de Sabadell':11}.get(name)
         if cell is not None and not (cell==11 and bg!='Azul'):
-            # Double printed strips fit the near 15:1 aspect of each structural bay.
-            for j in (0,1):
-                u=a+j*BAY*.5
-                g.print_panel('campo',cell,u+.019,u+BAY*.5-.019,d-.397,z-.502,z+.302)
+            # Una sola impresión en cada paño de Tribuna. En Preferència se
+            # conservan las dos cartelas por módulo que se aprecian en el lateral.
+            count=2 if east else 1
+            for j in range(count):
+                u=a+(j+.5)*BAY/count
+                w=BAY*(.5 if east else .68)-.038
+                g.print_panel('campo',cell,u-w/2,u+w/2,d-.397,z-.502,z+.302)
         elif name:
             style='serif' if 'Caixa' in name else 'anuncio'
             g.label(name,fg,(a+b)/2,d-.447,z-.105,BAY*.87,.58,style=style)

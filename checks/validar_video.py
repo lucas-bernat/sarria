@@ -16,7 +16,7 @@ if '--' in sys.argv:
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 s = bpy.context.scene
-s.render.resolution_x, s.render.resolution_y = 1280, 720
+s.render.resolution_x, s.render.resolution_y = 1920, 1080
 s.render.resolution_percentage = 100
 s.frame_start, s.frame_end, s.render.fps = 1, frames, 24
 s.render.use_sequencer = True
@@ -30,7 +30,7 @@ print('Pistas:', img.frame_duration, son.frame_duration, 'fotogramas y', img.fps
 assert img.frame_duration == frames and abs(img.fps-24)<.001
 assert abs(son.frame_duration-frames)<=1
 original = img.elements[0]
-assert original.orig_width == 1280 and original.orig_height == 720
+assert original.orig_width == 1920 and original.orig_height == 1080
 out = root/'.build'/'control'
 out.mkdir(exist_ok=True,parents=True)
 for f in sorted(set(f for f in [1,96,97,295,436,frames] if f<=frames)):
@@ -38,7 +38,7 @@ for f in sorted(set(f for f in [1,96,97,295,436,frames] if f<=frames)):
     s.render.filepath = str(out/f'video-{f:04}.png')
     bpy.ops.render.render(write_still=True)
     still = bpy.data.images.load(s.render.filepath)
-    pix = array('f', [0.0]) * (1280*720*4)
+    pix = array('f', [0.0]) * (1920*1080*4)
     still.pixels.foreach_get(pix)
     assert max(pix[0::388]) > .1 and min(pix[0::388]) < .25, f
     bpy.data.images.remove(still)

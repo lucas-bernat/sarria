@@ -239,7 +239,9 @@ def construir(parent,Mesh,mat,M):
         for i in range(n):
             a=x0+i*(x1-x0)/n
             b=x0+(i+1)*(x1-x0)/n
-            curb.line((a,_borde(a,.127)[0]),(b,_borde(b,.127)[0]),.235,-.126,.179,'Granito de bordillo')
+            # El rebaje salva el resalto a ambos lados de los dos pasos.
+            dz=.058 if (i==0 and x0 in (-9.2,38.0)) or (i==n-1 and x1 in (-13.9,33.7)) else 0.
+            curb.line((a,_borde(a,.127)[0]),(b,_borde(b,.127)[0]),.235,-.126-dz,.179,'Granito de bordillo')
     curb.obj('Bordillo de granito · lado estadio',col)
     serie('Pilona de fundición',_bolardo,[bordillo(x,.558) for x in
           (-42,-37,-32,-27,-22,-17,-14.5,-8,-3,2,7,12,17,22,27,30,32.3,39.5,42,44.5,47,49.5,52)])

@@ -47,6 +47,24 @@ def materiales(mat,M):
         if key in ('Piloto','Ámbar','Óptica','Taxi amarillo','Vidrio de coche'):
             p.inputs['Coat Weight'].default_value=.65
             p.inputs['Coat Roughness'].default_value=.10
+    mat('Rejilla de faro','8c9493',.22,0.,.66)
+    mat('Paño de asiento','504d4a',.93,25.)
+    mat('Tapicería interior','323238',.87,36.)
+    # La chapa cierra el hueco del motor. El cristal fino deja ver la otra
+    # ventanilla, los reposacabezas y el salpicadero en la zona de sombra.
+    for name,weight in [('Vidrio de coche',.44),('Óptica',.53)]:
+        nt=M[name].node_tree
+        shader=nt.nodes['Principled BSDF']
+        out=nt.nodes['Material Output']
+        trans=nt.nodes.new('ShaderNodeBsdfTransparent')
+        trans.location=(285,-85)
+        trans.inputs[0].default_value=(.85,.92,.94,1.) if name=='Vidrio de coche' else (.96,.96,.94,1.)
+        mix=nt.nodes.new('ShaderNodeMixShader')
+        mix.location=(502,126);out.location=(771,141)
+        mix.inputs[0].default_value=weight
+        nt.links.new(shader.outputs[0],mix.inputs[1])
+        nt.links.new(trans.outputs[0],mix.inputs[2])
+        nt.links.new(mix.outputs[0],out.inputs['Surface'])
     nt=M['Vidrio de coche'].node_tree
     facing=nt.nodes.new('ShaderNodeLayerWeight')
     facing.location=(-640,245)
@@ -256,6 +274,19 @@ class _Auto:
 
     def cabin(self):
         b=self.b
+        b.box(.0,0.,.819,2.4,self.w*1.71,.094,'Tapicería interior')
+        b.box(self.front-.205,0.,.907,.342,self.w*1.63,.081,'Moldura')
+        for y in (-.367,.367):
+            _oval(b,-.21,y,.906,.502,.349,.16,'Paño de asiento',.073)
+            _oval(b,-.255,y,1.163,.259,.168,.138,'Tapicería interior',.044)
+            _oval(b,-.872,y,1.028,.323,.156,.137,'Paño de asiento',.069)
+            for m in (-.057,.057):
+                _rod(b,(-.246,y+m,1.016),(-.255,y+m,1.134),.009,'Acero')
+        for k in range(18):
+            def rim(a):
+                return (.454-.075*sin(a),-.364+.161*cos(a),.984+.138*sin(a))
+            _rod(b,rim(k*_TAU/18),rim((k+1)*_TAU/18),.018,'Moldura')
+        b.box(self.fore-.02,0.,self.h-.166,.043,.197,.055,'Moldura')
         ts=[0.,.071,.086,.293,.313,.334,.36,.511,.537,.555,.823,.923,.941,1.]
         heights=(0.,.055,.083,.35,.69,.89,.923,1.)
         for s in (-1,1):
@@ -423,8 +454,18 @@ class _Auto:
                     fascia(y*.607,center,.385*self.w,lamp_h,.058,'Óptica',.047,radius)
                     fascia(y*.837,center,.102*self.w,lamp_h,.059,
                            'Óptica' if self.i in (0,7,9) else 'Ámbar',.036,radius)
-                    for j in (-1,0,1):
-                        fascia(y*(.604+.085*j),center,.005,lamp_h-.035,.004,'Cromado',.078,.002)
+                    # Reflectores, lámpara central y vidrio estriado del bloque óptico.
+                    fascia(y*.607,center,.356*self.w,lamp_h*.88,.009,'Rejilla de faro',.046)
+                    for u in (.52,.676):
+                        yc=y*u
+                        b.stick((self.l+.044,yc,center),(self.l+.065,yc,center),
+                                .058,'Cromado',16,.049)
+                        b.stick((self.l+.061,yc,center),(self.l+.071,yc,center),
+                                .02,'Placa blanca',12,.011)
+                    for j in range(-9,10):
+                        b.box(self.l+.077,y*(.607+.0187*j),center,.0025,.0023,lamp_h-.025,'Rejilla de faro')
+                    for z0 in (-.036,-.031,.031,.036):
+                        b.box(self.l+.078,y*.607,center+z0,.002,.332*self.w,.002,'Cromado')
                     fascia(y*.742,.337,.162,.061,.016,'Óptica' if self.sedan else 'Parrilla',.067,.013)
                 elif self.i in (1,6,8):
                     fascia(y*.771,.691,.171,.291,.061,'Moldura',.022,.026)
